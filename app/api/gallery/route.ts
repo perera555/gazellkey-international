@@ -116,7 +116,9 @@ export async function POST(request: NextRequest) {
       throw new ApiError(400, "Only JPG, PNG and WEBP photos are allowed.");
     }
     if (hasFile) {
-      storageKey = await saveFile(file);
+      // one folder per country, e.g. gallery/cambodia/<random>.jpg
+      const countryFolder = (body.country ?? "other").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "other";
+      storageKey = await saveFile(file, { folder: `gallery/${countryFolder}`, imagesOnly: true });
     }
 
     const photo = await prisma.galleryPhoto.create({

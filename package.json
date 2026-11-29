@@ -15,6 +15,7 @@
     "seed:trade": "tsx prisma/seed-trade.ts",
     "seed:rentals": "tsx prisma/seed-rentals.ts",
     "seed:memberships": "tsx prisma/seed-memberships.ts",
+    "seed:success-stories": "tsx prisma/seed-success-stories.ts",
     "seed:jobs": "tsx prisma/seed-jobs.ts",
     "seed:fertilizer": "tsx prisma/seed-fertilizer.ts",
     "test:api": "node tests/api-flow.mjs",

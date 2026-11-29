@@ -1222,6 +1222,31 @@ model JobInterview {
   @@index([scheduledAt])
 }
 
+// ─────────────────────────── Visa success stories ───────────────────────────
+// Customers who got their work visa with us share their story, photos and a
+// video link (lib/success-stories.ts). Shown on /success-stories only after
+// staff publish it, and only with the customer's consent.
+
+model SuccessStory {
+  id          String        @id @default(uuid())
+  userId      String? // website account that sent it (null = added by staff)
+  name        String // as shown, e.g. "Nimal Perera"
+  country     String // where they went, e.g. "Dubai, UAE"
+  jobTitle    String? // e.g. "Hotel housekeeping"
+  story       String // in their own words: how Gazellekey helped
+  photos      String[]      @default([]) // storage keys (folder success-photos)
+  videoUrl    String? // YouTube / Facebook / Instagram / TikTok link
+  videoFile   String? // short video uploaded to the public media Blob store
+  consent     Boolean       @default(false) // may we show name, photos and video
+  status      PublishStatus @default(DRAFT) // DRAFT = waiting for approval
+  publishedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, publishedAt])
+  @@index([userId])
+}
+
 // ─────────────────────────── Company leadership ───────────────────────────
 // Directors, shareholders and managers shown on the website (About us and
 // Contact pages) so customers can reach management when something goes wrong.
