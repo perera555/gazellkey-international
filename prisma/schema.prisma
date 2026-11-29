@@ -339,6 +339,26 @@ model User {
   reviews            Review[]           @relation("ReviewAuthor")
   reviewsRemoved     Review[]           @relation("ReviewRemover")
   galleryPhotos      GalleryPhoto[]
+  pinDevices         PinDevice[]
+}
+
+// Staff quick sign-in with a PIN, only on a device where they turned it on
+// after a normal email + password sign-in (lib/pin-login.ts). The browser
+// keeps a random device key in an httpOnly cookie; only hashes are stored.
+// Too many wrong PINs delete the device, so email + password is needed again.
+model PinDevice {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceKeyHash  String    @unique // sha256 of the cookie value
+  pinHash        String // bcrypt
+  pinLength      Int // 4-6, so the PIN pad can sign in as soon as it is complete
+  label          String? // e.g. "Office PC - Chrome"
+  failedAttempts Int       @default(0)
+  lastUsedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model Customer {
