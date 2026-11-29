@@ -9,7 +9,7 @@ import {
   isWeakPin,
   newDeviceKey,
   setPinCookie,
-  STAFF_ROLES,
+  PIN_ROLES,
 } from "@/lib/pin-login";
 import { PinSetupRequestSchema } from "@/types/dto/pin";
 import { requireUser } from "@/utils/authentication";
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
       where: { deviceKeyHash: hashDeviceKey(key) },
       include: { user: { select: { firstName: true, status: true, role: true } } },
     });
-    if (device == null || device.user.status != UserStatus.ACTIVE || !STAFF_ROLES.includes(device.user.role)) {
+    if (device == null || device.user.status != UserStatus.ACTIVE || !PIN_ROLES.includes(device.user.role)) {
       return NextResponse.json({ enabled: false });
     }
     return NextResponse.json({ enabled: true, pinLength: device.pinLength, firstName: device.user.firstName });
@@ -45,8 +45,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    if (!STAFF_ROLES.includes(auth.user.role)) {
-      throw new ApiError(403, "PIN sign-in is for staff accounts.");
+    if (!PIN_ROLES.includes(auth.user.role)) {
+      throw new ApiError(403, "PIN sign-in is for administrator accounts only.");
     }
     const body = PinSetupRequestSchema.parse(await request.json());
     if (isWeakPin(body.pin)) {

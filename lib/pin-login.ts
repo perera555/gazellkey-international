@@ -12,7 +12,9 @@ import { Role } from "@/app/generated/prisma/enums";
 export const PIN_COOKIE = "pin-device";
 export const PIN_COOKIE_SECONDS = 60 * 60 * 24 * 180; // 180 days
 export const MAX_ATTEMPTS = 5;
-export const STAFF_ROLES: Role[] = [Role.STAFF, Role.FINANCE, Role.ADMIN];
+// Only administrators may use PIN sign-in (owners' decision); staff and
+// finance always sign in with email + password
+export const PIN_ROLES: Role[] = [Role.ADMIN];
 
 export function hashDeviceKey(key: string) {
   return createHash("sha256").update(key).digest("hex");

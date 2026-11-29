@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { compare } from "bcryptjs";
 import { NextRequest, NextResponse } from "next/server";
 import { UserStatus } from "@/app/generated/prisma/enums";
-import { clearPinCookie, deviceKeyOf, hashDeviceKey, MAX_ATTEMPTS, STAFF_ROLES } from "@/lib/pin-login";
+import { clearPinCookie, deviceKeyOf, hashDeviceKey, MAX_ATTEMPTS, PIN_ROLES } from "@/lib/pin-login";
 import { PinLoginRequestSchema } from "@/types/dto/pin";
 import { createLoginToken, SESSION_SECONDS, setLoginCookie } from "@/utils/authentication";
 import { handleError } from "@/utils/handleError";
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
       ? await prisma.pinDevice.findUnique({ where: { deviceKeyHash: hashDeviceKey(key) }, include: { user: true } })
       : null;
 
-    if (device == null || device.user.status != UserStatus.ACTIVE || !STAFF_ROLES.includes(device.user.role)) {
+    if (device == null || device.user.status != UserStatus.ACTIVE || !PIN_ROLES.includes(device.user.role)) {
       const response = NextResponse.json(
         { message: "PIN sign-in is not set up on this device. Please sign in with email and password.", pinOff: true },
         { status: 401 },
