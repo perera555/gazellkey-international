@@ -433,6 +433,7 @@ model GalleryPhoto {
   place       String? // e.g. "Ella, Sri Lanka"
   country     String?
   takenAt     DateTime? // trip date
+  takenYearOnly Boolean     @default(false) // only the year is known: show "2023"
   imageUrl    String? // external URL or a site path like /images/travel-ella.jpg
   storageKey  String?       @unique // uploaded file (lib/storage.ts)
   mimeType    String?

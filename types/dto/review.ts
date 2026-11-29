@@ -29,6 +29,9 @@ export const ReviewModerateRequestSchema = z
     path: ["removedReason"],
   });
 
+// "true" / "1" from a form, or a real boolean from JSON
+const flag = z.union([z.boolean(), z.enum(["true", "false", "1", "0"])]).transform((value) => value === true || value == "true" || value == "1");
+
 // Staff: gallery photo details (the file itself comes as multipart "file")
 export const GalleryPhotoSchema = z.object({
   division: z.enum(Division).default(Division.TRAVEL),
@@ -37,6 +40,7 @@ export const GalleryPhotoSchema = z.object({
   place: z.string().trim().max(120).optional(),
   country: z.string().trim().max(100).optional(),
   takenAt: z.coerce.date().optional(),
+  takenYearOnly: flag.optional(), // takenAt is 1 January of that year
   imageUrl: z
     .string()
     .trim()
@@ -57,6 +61,7 @@ export const GalleryPhotoUpdateSchema = z
     place: z.string().trim().max(120).nullable(),
     country: z.string().trim().max(100).nullable(),
     takenAt: z.coerce.date().nullable(),
+    takenYearOnly: flag,
     sortOrder: z.coerce.number().int().min(0).max(100000),
     status: z.enum(PublishStatus),
   })

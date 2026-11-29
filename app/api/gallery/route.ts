@@ -97,6 +97,7 @@ export async function POST(request: NextRequest) {
       place: text("place"),
       country: text("country"),
       takenAt: text("takenAt"),
+      takenYearOnly: text("takenYearOnly"),
       imageUrl: text("imageUrl"),
       sortOrder: text("sortOrder"),
       status: text("status"),
