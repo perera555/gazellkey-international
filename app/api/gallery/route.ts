@@ -13,9 +13,11 @@ import { enumParam, searchParam } from "@/utils/params";
 import getPageInfo, { buildPagination } from "@/utils/pageInfoRetrivel";
 
 // Public photo gallery of past trips
-//   /api/gallery?division=TRAVEL&country=Sri Lanka&place=Ella&pageSize=24
+//   /api/gallery?division=TRAVEL&country=Sri Lanka&place=Ella&year=2023&pageSize=24
 // "places" lists every country / place pair with its photo count, for the
-// destination filter. Catalogue editors add &all=true to see draft / archived photos too.
+// destination filter; "years" the trip years (of the chosen country) with
+// their photo count, for the year buttons.
+// Catalogue editors add &all=true to see draft / archived photos too.
 export async function GET(request: NextRequest) {
   try {
     const params = getPageInfo(request);
@@ -25,18 +27,22 @@ export async function GET(request: NextRequest) {
       searchParam(request, "all") == "true" && isCatalogueEditor(user, division);
     const country = searchParam(request, "country");
     const place = searchParam(request, "place");
+    const yearText = searchParam(request, "year");
+    const year = yearText && /^\d{4}$/.test(yearText) ? Number(yearText) : undefined;
 
     const scope: Prisma.GalleryPhotoWhereInput = {
       division: division,
       status: showAll ? enumParam(request, "status", PublishStatus) : PublishStatus.PUBLISHED,
     };
+    const countryFilter = country ? { equals: country, mode: "insensitive" as const } : undefined;
     const where: Prisma.GalleryPhotoWhereInput = {
       ...scope,
-      country: country ? { equals: country, mode: "insensitive" } : undefined,
+      country: countryFilter,
       place: place ? { equals: place, mode: "insensitive" } : undefined,
+      takenAt: year ? { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } : undefined,
     };
 
-    const [photos, totalCount, countries, places] = await Promise.all([
+    const [photos, totalCount, countries, places, dates] = await Promise.all([
       prisma.galleryPhoto.findMany({
         where,
         orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
@@ -57,7 +63,19 @@ export async function GET(request: NextRequest) {
         _count: { _all: true },
         orderBy: [{ country: "asc" }, { place: "asc" }],
       }),
+      prisma.galleryPhoto.findMany({
+        where: { ...scope, country: countryFilter, takenAt: { not: null } },
+        select: { takenAt: true },
+      }),
     ]);
+
+    // trip years, newest first: [{ year: 2024, count: 12 }, ...]
+    const yearCounts = new Map<number, number>();
+    for (const row of dates) {
+      const taken = row.takenAt!.getUTCFullYear();
+      yearCounts.set(taken, (yearCounts.get(taken) ?? 0) + 1);
+    }
+    const years = [...yearCounts.entries()].sort((a, b) => b[0] - a[0]).map(([value, count]) => ({ year: value, count }));
 
     return NextResponse.json({
       message: "Gallery fetched",
@@ -68,6 +86,7 @@ export async function GET(request: NextRequest) {
         place: row.place,
         count: row._count._all,
       })),
+      years: years,
       pagination: buildPagination(params, totalCount),
     });
   } catch (error) {

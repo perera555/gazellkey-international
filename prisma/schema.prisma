@@ -1233,6 +1233,8 @@ model SuccessStory {
   name        String // as shown, e.g. "Nimal Perera"
   country     String // where they went, e.g. "Dubai, UAE"
   jobTitle    String? // e.g. "Hotel housekeeping"
+  visaYear    Int? // the year the visa was approved, e.g. 2024
+  visaType    String? // Work visa, Visit visa, Student visa ... (chosen or typed)
   story       String // in their own words: how Gazellekey helped
   photos      String[]      @default([]) // storage keys (folder success-photos)
   videoUrl    String? // YouTube / Facebook / Instagram / TikTok link

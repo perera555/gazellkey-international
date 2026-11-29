@@ -13,6 +13,8 @@ export const SuccessStoryCreateSchema = z.object({
   name: z.string().trim().min(2, "Please enter the name to show").max(80),
   country: z.string().trim().min(2, "Where did you go?").max(80),
   jobTitle: z.string().trim().max(120).optional(),
+  visaYear: z.coerce.number().int().min(1990).max(2100).optional(),
+  visaType: z.string().trim().max(60).optional(),
   story: z.string().trim().min(20, "Please tell us a little more (at least 20 characters)").max(3000),
   videoUrl: videoUrl.optional(),
   videoFile: z.string().trim().max(500).refine(isOwnVideoUrl, "Please upload the video again.").optional(),
@@ -26,6 +28,8 @@ export const SuccessStoryUpdateSchema = z
     name: z.string().trim().min(2).max(80),
     country: z.string().trim().min(2).max(80),
     jobTitle: z.string().trim().max(120).nullable(),
+    visaYear: z.number().int().min(1990).max(2100).nullable(),
+    visaType: z.string().trim().max(60).nullable(),
     story: z.string().trim().min(20).max(3000),
     videoUrl: videoUrl.nullable(),
     videoFile: z.null(), // staff may only remove an uploaded video
