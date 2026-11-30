@@ -18,6 +18,32 @@ export const ReviewCreateRequestSchema = z.object({
   website: z.string().optional(), // honeypot: real people leave this empty
 });
 
+// Staff add a review a customer gave elsewhere (Facebook, Google, WhatsApp,
+// a letter ...) - with their name as they gave it and where it came from
+export const ReviewAddRequestSchema = z.object({
+  division: z.enum(Division).default(Division.TRAVEL),
+  rating: z.coerce.number().int().min(1).max(5).default(5),
+  title: z.string().trim().max(120).optional(),
+  body: z.string().trim().min(2).max(3000),
+  authorName: z.string().trim().min(2).max(120),
+  authorPhoto: z.string().trim().max(1000).optional(),
+  source: z.string().trim().min(2).max(120),
+  tripDate: z.coerce.date().optional(),
+});
+
+// Staff correct a review they added (not a customer's own words)
+export const ReviewEditRequestSchema = z
+  .object({
+    rating: z.coerce.number().int().min(1).max(5),
+    title: z.string().trim().max(120).nullable(),
+    body: z.string().trim().min(2).max(3000),
+    authorName: z.string().trim().min(2).max(120),
+    authorPhoto: z.string().trim().max(1000).nullable(),
+    source: z.string().trim().min(2).max(120),
+  })
+  .partial()
+  .strict();
+
 // Admin: hide a bad review (with a reason) or publish it again
 export const ReviewModerateRequestSchema = z
   .object({

@@ -338,6 +338,7 @@ model User {
   appointments       Appointment[]      @relation("AppointmentAssignee")
   reviews            Review[]           @relation("ReviewAuthor")
   reviewsRemoved     Review[]           @relation("ReviewRemover")
+  reviewsAdded       Review[]           @relation("ReviewAddedBy")
   galleryPhotos      GalleryPhoto[]
   pinDevices         PinDevice[]
 }
@@ -408,10 +409,17 @@ model Review {
   body          String
   tripDate      DateTime? // when they travelled
   status        ReviewStatus @default(PUBLISHED)
-  customerId    String
-  customer      Customer     @relation(fields: [customerId], references: [id])
-  userId        String
-  user          User         @relation("ReviewAuthor", fields: [userId], references: [id])
+  // written on the website by a signed-in customer ...
+  customerId    String?
+  customer      Customer?    @relation(fields: [customerId], references: [id])
+  userId        String?
+  user          User?        @relation("ReviewAuthor", fields: [userId], references: [id])
+  // ... or added by staff from elsewhere (Facebook, Google, WhatsApp, the old website)
+  authorName    String?
+  authorPhoto   String?
+  source        String? // e.g. "Facebook", "Previous website (gazellekey.com)"
+  addedById     String?
+  addedBy       User?        @relation("ReviewAddedBy", fields: [addedById], references: [id])
   removedReason String?
   removedById   String?
   removedBy     User?        @relation("ReviewRemover", fields: [removedById], references: [id])
@@ -1268,23 +1276,6 @@ model SuccessStory {
 }
 
 // ─────────────────────────── Testimonials ───────────────────────────
-// Customer recommendations shown on the website (home and Reviews page),
-// e.g. imported from the old gazellekey.com and Google. Managed in the admin
-// (Website > Testimonials). Unlike Review, no account or star rating is needed.
-
-model Testimonial {
-  id        String        @id @default(uuid())
-  name      String // as shown, e.g. "Damith Rathnayake"
-  text      String // their words, as written
-  photo     String? // picture address (upload or link)
-  source    String? // where it was given: Google, Facebook, old website ...
-  sortOrder Int           @default(100)
-  status    PublishStatus @default(PUBLISHED)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-
-  @@index([status, sortOrder])
-}
 
 // ─────────────────────────── Company leadership ───────────────────────────
 // Directors, shareholders and managers shown on the website (About us and

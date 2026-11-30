@@ -2,18 +2,19 @@ import prisma from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { ReviewStatus } from "@/app/generated/prisma/enums";
 import { PRIVILEGES } from "@/lib/privileges";
-import { ReviewModerateRequestSchema } from "@/types/dto/review";
+import { ReviewEditRequestSchema, ReviewModerateRequestSchema } from "@/types/dto/review";
 import {
   hasPrivilege,
   requirePrivilege,
   requireUser,
 } from "@/utils/authentication";
-import { handleError, notFound } from "@/utils/handleError";
+import { ApiError, handleError, notFound } from "@/utils/handleError";
 import { audit } from "@/utils/audit";
 import { IdContext } from "@/utils/params";
 
 // Admin: remove a bad review from the website (HIDDEN, with a reason)
 // or put it back (PUBLISHED). Hidden reviews are kept for the record.
+// Without "status" it corrects a review staff added (name, words, photo ...).
 export async function PUT(request: NextRequest, { params }: IdContext) {
   const { id } = await params;
   const auth = await requirePrivilege(request, PRIVILEGES.REVIEWS_MODERATE);
@@ -22,11 +23,24 @@ export async function PUT(request: NextRequest, { params }: IdContext) {
   }
 
   try {
-    const body = ReviewModerateRequestSchema.parse(await request.json());
+    const json = await request.json();
     const existing = await prisma.review.findUnique({ where: { id: id } });
     if (existing == null) {
       return notFound("Review");
     }
+
+    // without "status": correct a review staff added (never a customer's own words)
+    if (json == null || typeof json != "object" || !("status" in json)) {
+      if (existing.userId != null) {
+        throw new ApiError(400, "A customer's own review cannot be changed - you can only remove it from the website.");
+      }
+      const changes = ReviewEditRequestSchema.parse(json);
+      const edited = await prisma.review.update({ where: { id: id }, data: changes });
+      await audit({ userId: auth.user.id, action: "review.edited", entityType: "REVIEW", entityId: id, details: { fields: Object.keys(changes) } });
+      return NextResponse.json({ message: "Review updated", data: edited });
+    }
+
+    const body = ReviewModerateRequestSchema.parse(json);
 
     const hide = body.status == ReviewStatus.HIDDEN;
     const review = await prisma.review.update({

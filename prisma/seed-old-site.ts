@@ -3,7 +3,7 @@
 // in the admin:
 //   - well-known clients (success stories, featured): Dhananjaya de Silva,
 //     Dimuth Karunaratne, Mr. Lawrence Alexis Goldberg
-//   - "Complement / Recommendations" -> testimonials
+//   - "Complement / Recommendations" -> 5-star reviews (source: previous website)
 //   - team members not yet on the new site (Nipun Jayasinghe, G.W. Manjula)
 // Text is copied as written on the old site. Photos are in the website's
 // public/images/old-site folder.
@@ -109,11 +109,20 @@ async function main() {
     stories++;
   }
 
+  // as 5-star reviews added by staff (name, photo and source shown);
+  // dated 2022 in the old website's order (the first is the newest)
   let testimonials = 0;
   for (const [index, item] of TESTIMONIALS.entries()) {
-    if (await prisma.testimonial.findFirst({ where: { name: item.name } })) continue;
-    await prisma.testimonial.create({
-      data: { name: item.name, text: item.text, photo: item.photo ?? null, source: OLD_SITE, sortOrder: (index + 1) * 10 },
+    if (await prisma.review.findFirst({ where: { authorName: item.name, userId: null } })) continue;
+    await prisma.review.create({
+      data: {
+        rating: 5,
+        body: item.text,
+        authorName: item.name,
+        authorPhoto: item.photo ?? null,
+        source: OLD_SITE,
+        createdAt: new Date(Date.UTC(2022, 5, 30, 12) - (index + 1) * 10 * 3_600_000),
+      },
     });
     testimonials++;
   }
@@ -143,7 +152,7 @@ async function main() {
     photos++;
   }
 
-  console.log(`Old website content: ${stories} well-known clients, ${testimonials} testimonials, ${team} team members, ${photos} gallery photos added.`);
+  console.log(`Old website content: ${stories} well-known clients, ${testimonials} recommendations (as reviews), ${team} team members, ${photos} gallery photos added.`);
 }
 
 main()

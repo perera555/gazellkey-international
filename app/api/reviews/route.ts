@@ -10,7 +10,8 @@ import { PRIVILEGES } from "@/lib/privileges";
 import { findOrCreateCustomer } from "@/lib/customers";
 import { publicReviewSelect, reviewSummary, toPublicReview } from "@/lib/reviews";
 import { customerSummaryFields, staffNameFields } from "@/lib/selects";
-import { ReviewCreateRequestSchema } from "@/types/dto/review";
+import { ReviewAddRequestSchema, ReviewCreateRequestSchema } from "@/types/dto/review";
+import { audit } from "@/utils/audit";
 import {
   getUser,
   hasPrivilege,
@@ -64,6 +65,7 @@ export async function GET(request: NextRequest) {
         ? [
             { title: { contains: search, mode: "insensitive" } },
             { body: { contains: search, mode: "insensitive" } },
+            { authorName: { contains: search, mode: "insensitive" } },
             { customer: { email: { contains: search, mode: "insensitive" } } },
           ]
         : undefined,
@@ -81,6 +83,7 @@ export async function GET(request: NextRequest) {
               customer: { select: customerSummaryFields },
               tour: { select: { id: true, slug: true, title: true } },
               removedBy: { select: staffNameFields },
+              addedBy: { select: staffNameFields },
             },
           })
         : prisma.review
@@ -101,8 +104,10 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// Signed-in customers only, so every review belongs to a real account.
+// Signed-in customers write their own review, so it belongs to a real account.
 // It is published at once; an admin can hide it later.
+// Staff with reviews:moderate instead add a review a customer gave elsewhere
+// (Facebook, Google, WhatsApp, the old website) with authorName and source.
 export async function POST(request: NextRequest) {
   const auth = await requireUser(request);
   if (auth.error) {
@@ -110,12 +115,28 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = ReviewCreateRequestSchema.parse(await request.json());
+    const json = await request.json();
+    if (isStaffUser(auth.user)) {
+      if (!hasPrivilege(auth.user, PRIVILEGES.REVIEWS_MODERATE)) {
+        throw new ApiError(403, "Staff accounts cannot post customer reviews.");
+      }
+      const added = ReviewAddRequestSchema.parse(json);
+      const review = await prisma.review.create({
+        data: {
+          ...added,
+          title: added.title || null,
+          authorPhoto: added.authorPhoto || null,
+          addedById: auth.user.id,
+        },
+        select: publicReviewSelect,
+      });
+      await audit({ userId: auth.user.id, action: "review.added", entityType: "REVIEW", entityId: review.id, details: { author: added.authorName, source: added.source } });
+      return NextResponse.json({ message: "Review added", data: toPublicReview(review) }, { status: 201 });
+    }
+
+    const body = ReviewCreateRequestSchema.parse(json);
     if (body.website) {
       return NextResponse.json({ message: "Thank you for your review" }, { status: 201 });
-    }
-    if (isStaffUser(auth.user)) {
-      throw new ApiError(403, "Staff accounts cannot post customer reviews.");
     }
 
     if (body.tourId) {

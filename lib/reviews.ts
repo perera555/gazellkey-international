@@ -3,7 +3,9 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { ReviewStatus } from "@/app/generated/prisma/enums";
 
 // What the website shows of a review: first name + last initial,
-// never the email or phone of the customer.
+// never the email or phone of the customer. Reviews staff added from
+// elsewhere (Facebook, the old website ...) show the name as given, the
+// photo and where it came from.
 export const publicReviewSelect = {
   id: true,
   division: true,
@@ -12,6 +14,9 @@ export const publicReviewSelect = {
   body: true,
   tripDate: true,
   createdAt: true,
+  authorName: true,
+  authorPhoto: true,
+  source: true,
   tour: { select: { id: true, slug: true, title: true } },
   customer: { select: { firstName: true, lastName: true, country: true } },
 } satisfies Prisma.ReviewSelect;
@@ -19,12 +24,13 @@ export const publicReviewSelect = {
 type PublicReviewRow = Prisma.ReviewGetPayload<{ select: typeof publicReviewSelect }>;
 
 export function toPublicReview(review: PublicReviewRow) {
-  const { customer, ...rest } = review;
-  const initial = customer.lastName ? ` ${customer.lastName.charAt(0).toUpperCase()}.` : "";
+  const { customer, authorName, authorPhoto, ...rest } = review;
+  const initial = customer?.lastName ? ` ${customer.lastName.charAt(0).toUpperCase()}.` : "";
   return {
     ...rest,
-    author: `${customer.firstName}${initial}`,
-    country: customer.country,
+    author: authorName ?? (customer ? `${customer.firstName}${initial}` : "Customer"),
+    photo: authorPhoto,
+    country: customer?.country ?? null,
   };
 }
 
