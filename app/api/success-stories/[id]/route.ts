@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { PublishStatus } from "@/app/generated/prisma/enums";
 import { deleteStoredFile } from "@/lib/storage";
-import { isStoryEditor, storyView } from "@/lib/success-stories";
+import { assertFeaturedAllowed, isStoryEditor, storyView } from "@/lib/success-stories";
 import { SuccessStoryUpdateSchema } from "@/types/dto/success-story";
 import { requireUser } from "@/utils/authentication";
 import { ApiError, handleError, notFound } from "@/utils/handleError";
@@ -37,6 +37,12 @@ export async function PUT(request: NextRequest, { params }: IdContext) {
     }
     const body = SuccessStoryUpdateSchema.parse(await request.json());
     const publishing = body.status == PublishStatus.PUBLISHED && existing.status != PublishStatus.PUBLISHED;
+    assertFeaturedAllowed({
+      featured: body.featured ?? existing.featured,
+      status: body.status ?? existing.status,
+      knownAs: body.knownAs !== undefined ? body.knownAs : existing.knownAs,
+      permissionNote: body.permissionNote !== undefined ? body.permissionNote : existing.permissionNote,
+    });
     const story = await prisma.successStory.update({
       where: { id },
       data: { ...body, publishedAt: publishing ? new Date() : undefined },

@@ -1240,12 +1240,20 @@ model SuccessStory {
   videoUrl    String? // YouTube / Facebook / Instagram / TikTok link
   videoFile   String? // short video uploaded to the public media Blob store
   consent     Boolean       @default(false) // may we show name, photos and video
+  // well-known personalities (cricketers, film stars ...) shown first, in the
+  // "Trusted by well-known Sri Lankans" band. permissionNote (staff only) records
+  // where their written permission is kept - required before they are featured.
+  featured       Boolean @default(false)
+  knownAs        String? // e.g. "National cricketer", "Film actor"
+  quote          String? // a short quote, e.g. "Gazellekey made my visa simple"
+  permissionNote String? // e.g. "Signed letter 30 Nov 2026, in the office file"
   status      PublishStatus @default(DRAFT) // DRAFT = waiting for approval
   publishedAt DateTime?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
   @@index([status, publishedAt])
+  @@index([status, featured])
   @@index([userId])
 }
 

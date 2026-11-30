@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/app/generated/prisma/client";
 import { PublishStatus } from "@/app/generated/prisma/enums";
 import { deleteStoredFile, saveFile } from "@/lib/storage";
-import { isStoryEditor, MAX_STORY_PHOTOS, storyView, SUCCESS_PHOTO_FOLDER } from "@/lib/success-stories";
+import { assertFeaturedAllowed, isStoryEditor, MAX_STORY_PHOTOS, publicStoryView, storyView, SUCCESS_PHOTO_FOLDER } from "@/lib/success-stories";
 import { SuccessStoryCreateSchema } from "@/types/dto/success-story";
 import { getUser, requireUser } from "@/utils/authentication";
 import { ApiError, handleError } from "@/utils/handleError";
@@ -14,6 +14,7 @@ import getPageInfo, { buildPagination } from "@/utils/pageInfoRetrivel";
 //   /api/success-stories            published stories (everyone)
 //   /api/success-stories?mine=true  the signed-in customer's own stories
 //   /api/success-stories?all=true   every story (staff who approve them)
+//   /api/success-stories?featured=true  only well-known personalities
 export async function GET(request: NextRequest) {
   try {
     const params = getPageInfo(request);
@@ -26,13 +27,17 @@ export async function GET(request: NextRequest) {
       : all
         ? { status: { not: PublishStatus.ARCHIVED } }
         : { status: PublishStatus.PUBLISHED, consent: true };
+    if (request.nextUrl.searchParams.get("featured") == "true") {
+      where.featured = true;
+    }
 
     const [stories, totalCount] = await Promise.all([
       prisma.successStory.findMany({
         where,
         skip: params.skip,
         take: params.take,
-        orderBy: all || mine ? [{ createdAt: "desc" }] : [{ publishedAt: "desc" }],
+        // personalities first on the website
+        orderBy: all || mine ? [{ createdAt: "desc" }] : [{ featured: "desc" }, { publishedAt: "desc" }],
         // visitors never see who sent it
         omit: all ? undefined : { userId: true },
       }),
@@ -41,7 +46,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       message: "Success stories fetched",
-      data: stories.map(storyView),
+      data: all ? stories.map(storyView) : stories.map(publicStoryView),
       pagination: buildPagination(params, totalCount),
     });
   } catch (error) {
@@ -75,6 +80,10 @@ export async function POST(request: NextRequest) {
       videoFile: text("videoFile"),
       consent: text("consent"),
       status: text("status"),
+      featured: text("featured"),
+      knownAs: text("knownAs"),
+      quote: text("quote"),
+      permissionNote: text("permissionNote"),
     });
 
     const files = form.getAll("photos").filter((file): file is File => file instanceof File && file.size > 0);
@@ -87,6 +96,11 @@ export async function POST(request: NextRequest) {
 
     const editor = isStoryEditor(auth.user);
     const status = editor && body.status ? body.status : PublishStatus.DRAFT;
+    // only staff can mark a well-known personality
+    const personality = editor
+      ? { featured: body.featured == "true", knownAs: body.knownAs ?? null, quote: body.quote ?? null, permissionNote: body.permissionNote ?? null }
+      : { featured: false, knownAs: null, quote: null, permissionNote: null };
+    assertFeaturedAllowed({ ...personality, status });
     const story = await prisma.successStory.create({
       data: {
         userId: editor ? null : auth.user.id,
@@ -99,6 +113,7 @@ export async function POST(request: NextRequest) {
         videoUrl: body.videoUrl,
         videoFile: body.videoFile,
         consent: true,
+        ...personality,
         photos: saved,
         status,
         publishedAt: status == PublishStatus.PUBLISHED ? new Date() : null,
@@ -109,7 +124,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         message: status == PublishStatus.PUBLISHED ? "Story published" : "Thank you! Your story will appear after our team checks it.",
-        data: storyView(story),
+        data: editor ? storyView(story) : publicStoryView(story),
       },
       { status: 201 },
     );

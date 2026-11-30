@@ -20,6 +20,11 @@ export const SuccessStoryCreateSchema = z.object({
   videoFile: z.string().trim().max(500).refine(isOwnVideoUrl, "Please upload the video again.").optional(),
   consent: z.literal("true", { message: "Please agree that we may show your story on our website" }),
   status: z.enum(PublishStatus).optional(), // staff only
+  // well-known personality (staff only)
+  featured: z.literal("true").optional(),
+  knownAs: z.string().trim().max(80).optional(),
+  quote: z.string().trim().max(300).optional(),
+  permissionNote: z.string().trim().max(300).optional(),
 });
 
 // Staff: edit, publish / hide
@@ -34,6 +39,10 @@ export const SuccessStoryUpdateSchema = z
     videoUrl: videoUrl.nullable(),
     videoFile: z.null(), // staff may only remove an uploaded video
     status: z.enum(PublishStatus),
+    featured: z.boolean(),
+    knownAs: z.string().trim().max(80).nullable(),
+    quote: z.string().trim().max(300).nullable(),
+    permissionNote: z.string().trim().max(300).nullable(),
   })
   .partial()
   .strict();
