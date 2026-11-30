@@ -1257,6 +1257,25 @@ model SuccessStory {
   @@index([userId])
 }
 
+// ─────────────────────────── Testimonials ───────────────────────────
+// Customer recommendations shown on the website (home and Reviews page),
+// e.g. imported from the old gazellekey.com and Google. Managed in the admin
+// (Website > Testimonials). Unlike Review, no account or star rating is needed.
+
+model Testimonial {
+  id        String        @id @default(uuid())
+  name      String // as shown, e.g. "Damith Rathnayake"
+  text      String // their words, as written
+  photo     String? // picture address (upload or link)
+  source    String? // where it was given: Google, Facebook, old website ...
+  sortOrder Int           @default(100)
+  status    PublishStatus @default(PUBLISHED)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([status, sortOrder])
+}
+
 // ─────────────────────────── Company leadership ───────────────────────────
 // Directors, shareholders and managers shown on the website (About us and
 // Contact pages) so customers can reach management when something goes wrong.
