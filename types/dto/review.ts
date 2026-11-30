@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   Division,
+  GalleryAlbum,
   PublishStatus,
   ReviewStatus,
 } from "@/app/generated/prisma/enums";
@@ -41,6 +42,8 @@ export const GalleryPhotoSchema = z.object({
   country: z.string().trim().max(100).optional(),
   takenAt: z.coerce.date().optional(),
   takenYearOnly: flag.optional(), // takenAt is 1 January of that year
+  album: z.enum(GalleryAlbum).default(GalleryAlbum.TRIPS),
+  videoUrl: z.string().trim().max(500).regex(/^https:\/\//, "Use a full https:// video link").optional(),
   imageUrl: z
     .string()
     .trim()
@@ -62,6 +65,8 @@ export const GalleryPhotoUpdateSchema = z
     country: z.string().trim().max(100).nullable(),
     takenAt: z.coerce.date().nullable(),
     takenYearOnly: flag,
+    album: z.enum(GalleryAlbum),
+    videoUrl: z.string().trim().max(500).regex(/^https:\/\//, "Use a full https:// video link").nullable(),
     sortOrder: z.coerce.number().int().min(0).max(100000),
     status: z.enum(PublishStatus),
   })

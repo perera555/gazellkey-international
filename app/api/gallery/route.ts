@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/app/generated/prisma/client";
-import { Division, PublishStatus } from "@/app/generated/prisma/enums";
+import { Division, GalleryAlbum, PublishStatus } from "@/app/generated/prisma/enums";
 import { isCatalogueEditor } from "@/lib/catalogue";
 import { galleryOmit, withImageSrc } from "@/lib/gallery";
 import { deleteStoredFile, saveFile } from "@/lib/storage";
@@ -30,8 +30,13 @@ export async function GET(request: NextRequest) {
     const yearText = searchParam(request, "year");
     const year = yearText && /^\d{4}$/.test(yearText) ? Number(yearText) : undefined;
 
+    // ?album=STAFF_TRIP,COMPANY_VISIT (one or more); without it, every album
+    const albums = (searchParam(request, "album") ?? "")
+      .split(",")
+      .filter((value): value is GalleryAlbum => (Object.values(GalleryAlbum) as string[]).includes(value));
     const scope: Prisma.GalleryPhotoWhereInput = {
       division: division,
+      album: albums.length > 0 ? { in: albums } : undefined,
       status: showAll ? enumParam(request, "status", PublishStatus) : PublishStatus.PUBLISHED,
     };
     const countryFilter = country ? { equals: country, mode: "insensitive" as const } : undefined;
@@ -117,6 +122,8 @@ export async function POST(request: NextRequest) {
       country: text("country"),
       takenAt: text("takenAt"),
       takenYearOnly: text("takenYearOnly"),
+      album: text("album"),
+      videoUrl: text("videoUrl"),
       imageUrl: text("imageUrl"),
       sortOrder: text("sortOrder"),
       status: text("status"),

@@ -425,6 +425,14 @@ model Review {
 
 // Photos from past trips for the website gallery. The picture is either an
 // uploaded file (storageKey, served by /api/gallery/[id]/image) or a URL.
+// TRIPS = customers' trips; STAFF_TRIP = the yearly staff trip abroad the
+// company gives its staff; COMPANY_VISIT = directors' business visits
+enum GalleryAlbum {
+  TRIPS
+  STAFF_TRIP
+  COMPANY_VISIT
+}
+
 model GalleryPhoto {
   id          String        @id @default(uuid())
   division    Division      @default(TRAVEL)
@@ -434,6 +442,8 @@ model GalleryPhoto {
   country     String?
   takenAt     DateTime? // trip date
   takenYearOnly Boolean     @default(false) // only the year is known: show "2023"
+  album       GalleryAlbum  @default(TRIPS)
+  videoUrl    String? // optional YouTube / Facebook video; the photo is its cover
   imageUrl    String? // external URL or a site path like /images/travel-ella.jpg
   storageKey  String?       @unique // uploaded file (lib/storage.ts)
   mimeType    String?
