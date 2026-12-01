@@ -1240,6 +1240,35 @@ model JobInterview {
   @@index([scheduledAt])
 }
 
+// ─────────────────────────── Ads & banners ───────────────────────────
+// Promotions staff place on the website (admin: Website > Ads & banners).
+// Shown only while published and between startsAt and endsAt (when set).
+
+enum BannerPlacement {
+  HOME_SLIDER // big sliding banners near the top of the home page
+  PAGE_STRIP // wide ad above the footer on every page
+  TOP_BAR // one line of text at the very top of every page
+}
+
+model Banner {
+  id         String          @id @default(uuid())
+  placement  BannerPlacement
+  title      String
+  text       String? // short line under the title
+  image      String? // /api/banners/images/<name> (uploaded) or a link
+  linkUrl    String? // where the button / banner goes, e.g. /travel or https://...
+  buttonText String? // e.g. "Book now"
+  sponsor    String? // paid ad from another business: shown as "Sponsored · <name>"
+  startsAt   DateTime? // show from (empty = now)
+  endsAt     DateTime? // show until (empty = no end)
+  sortOrder  Int             @default(100) // smaller first
+  status     PublishStatus   @default(PUBLISHED)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([placement, status])
+}
+
 // ─────────────────────────── Visa success stories ───────────────────────────
 // Customers who got their work visa with us share their story, photos and a
 // video link (lib/success-stories.ts). Shown on /success-stories only after
