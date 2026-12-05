@@ -1304,8 +1304,6 @@ model SuccessStory {
   @@index([userId])
 }
 
-// ─────────────────────────── Testimonials ───────────────────────────
-
 // ─────────────────────────── Company leadership ───────────────────────────
 // Directors, shareholders and managers shown on the website (About us and
 // Contact pages) so customers can reach management when something goes wrong.

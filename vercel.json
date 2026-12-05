@@ -1,4 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "prisma generate --config prisma7.config.ts && next build"
+  "buildCommand": "prisma generate --config prisma7.config.ts && next build",
+  "crons": [{ "path": "/api/cron/backup", "schedule": "30 19 * * *" }]
 }
