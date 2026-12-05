@@ -4,14 +4,13 @@
 //   - well-known clients (success stories, featured): Dhananjaya de Silva,
 //     Dimuth Karunaratne, Mr. Lawrence Alexis Goldberg
 //   - "Complement / Recommendations" -> 5-star reviews (source: previous website)
-//   - team members not yet on the new site (Nipun Jayasinghe, G.W. Manjula)
 // Text is copied as written on the old site. Photos are in the website's
 // public/images/old-site folder.
 // Safe to run again: anything already there (same name) is left unchanged.
 //   npm run seed:old-site
 import "dotenv/config";
 import prisma from "../lib/prisma";
-import { LeadershipRole, PublishStatus } from "../app/generated/prisma/enums";
+import { PublishStatus } from "../app/generated/prisma/enums";
 
 const OLD_SITE = "previous website (gazellekey.com)";
 const PERMISSION =
@@ -80,17 +79,6 @@ const CAMBODIA_CAPTION =
   "Director of Gazelle Key Travels Thamara Perera visits Cambodia on business and tourism, for further discussion to promote Cambodia to Sri Lankan travellers.";
 const CAMBODIA_PHOTOS = [1, 2, 3, 4, 5, 6].map((number) => `/images/old-site/cambodia-${number}.jpg`);
 
-// ── team members not yet on the new website ──
-const TEAM = [
-  {
-    name: "Nipun Jayasinghe",
-    position: "Consultant",
-    bio: "IATA-UFTAA Foundation Diploma, IATA-UFTAA Management Diploma, Diploma in Airline Ticketing GDS & Airport Operation.",
-    photo: "/images/old-site/team-nipun.jpg",
-  },
-  { name: "G.W. Manjula", position: "Account Advisor", bio: "MAAT / CBA.", photo: "/images/old-site/team-manjula.jpg" },
-];
-
 async function main() {
   let stories = 0;
   for (const [index, story] of STORIES.entries()) {
@@ -127,13 +115,6 @@ async function main() {
     testimonials++;
   }
 
-  let team = 0;
-  for (const person of TEAM) {
-    if (await prisma.teamMember.findFirst({ where: { name: person.name } })) continue;
-    await prisma.teamMember.create({ data: { ...person, roles: [LeadershipRole.TEAM], sortOrder: 300 } });
-    team++;
-  }
-
   let photos = 0;
   for (const imageUrl of CAMBODIA_PHOTOS) {
     if (await prisma.galleryPhoto.findFirst({ where: { imageUrl } })) continue;
@@ -152,7 +133,7 @@ async function main() {
     photos++;
   }
 
-  console.log(`Old website content: ${stories} well-known clients, ${testimonials} recommendations (as reviews), ${team} team members, ${photos} gallery photos added.`);
+  console.log(`Old website content: ${stories} well-known clients, ${testimonials} recommendations (as reviews), ${photos} gallery photos added.`);
 }
 
 main()
