@@ -31,6 +31,8 @@ export async function GET(request: NextRequest, { params }: IdContext) {
         "x-content-type-options": "nosniff",
         // the URL changes (?v=) whenever the photo changes, so cache long
         "cache-control": isPublic ? "public, max-age=604800, immutable" : "private, no-store",
+        // public photos: the CDN keeps a copy, so the file store is read once per photo
+        ...(isPublic ? { "vercel-cdn-cache-control": "max-age=604800" } : {}),
       },
     });
   } catch (error) {

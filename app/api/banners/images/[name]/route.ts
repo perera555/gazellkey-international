@@ -17,7 +17,7 @@ export async function GET(_request: NextRequest, { params }: NameContext) {
   try {
     const bytes = await readStoredFile(`${BANNER_FOLDER}/${name}`);
     return new NextResponse(new Uint8Array(bytes), {
-      headers: { "content-type": TYPES[match[1]], "cache-control": "public, max-age=31536000, immutable" },
+      headers: { "content-type": TYPES[match[1]], "cache-control": "public, max-age=31536000, immutable", "vercel-cdn-cache-control": "max-age=31536000" },
     });
   } catch {
     return notFound("Picture");

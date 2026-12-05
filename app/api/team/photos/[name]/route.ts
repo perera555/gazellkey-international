@@ -22,6 +22,8 @@ export async function GET(_request: NextRequest, { params }: NameContext) {
         "content-type": TYPES[match[1]],
         // the name never changes for a file: a new photo gets a new name
         "cache-control": "public, max-age=31536000, immutable",
+        // the CDN keeps a copy, so the file store is read once per photo
+        "vercel-cdn-cache-control": "max-age=31536000",
       },
     });
   } catch {
