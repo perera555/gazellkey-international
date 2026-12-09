@@ -1269,6 +1269,40 @@ model Banner {
   @@index([placement, status])
 }
 
+// ─────────────────────────── Branches ───────────────────────────
+// Our offices in Sri Lanka and around the world (admin: Website > Branches),
+// shown on the website's /branches page. Sri Lanka first, then by country.
+
+enum BranchType {
+  HEAD_OFFICE // main office
+  BRANCH // our own branch office
+  PARTNER // partner / agent office overseas
+}
+
+model Branch {
+  id           String        @id @default(uuid())
+  name         String // e.g. "Kandy branch"
+  type         BranchType    @default(BRANCH)
+  country      String        @default("Sri Lanka")
+  city         String
+  address      String?
+  phone        String?
+  whatsapp     String? // international format, e.g. +94 77 123 4567
+  email        String?
+  openingHours String? // e.g. "Mon - Sat, 8.30 am - 5.30 pm"
+  managerName  String? // person in charge
+  mapUrl       String? // Google Maps link; empty = map from the address
+  photo        String? // /api/branches/photos/<name> (uploaded) or a link
+  description  String?
+  divisions    Division[] // services offered at this office
+  sortOrder    Int           @default(100) // smaller first
+  status       PublishStatus @default(PUBLISHED)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([status, country])
+}
+
 // ─────────────────────────── Visa success stories ───────────────────────────
 // Customers who got their work visa with us share their story, photos and a
 // video link (lib/success-stories.ts). Shown on /success-stories only after
