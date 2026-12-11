@@ -91,6 +91,8 @@ export const CheckoutRequestSchema = z.object({
     city: z.string().trim().min(2, "Please enter the city").max(80),
     country: z.string().trim().min(2, "Please enter the country").max(80),
   }),
+  // the customer ticked "I accept" (Terms, Privacy ... - see lib/policies.ts)
+  acceptTerms: z.boolean().optional(),
 });
 
 export type CheckoutRequest = z.infer<typeof CheckoutRequestSchema>;

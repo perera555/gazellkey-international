@@ -5,6 +5,7 @@ import { Role } from "@/app/generated/prisma/enums";
 import { UserRegistrationRequestSchema } from "@/types/dto/user";
 import { findOrCreateCustomer } from "@/lib/customers";
 import { ensureMembership } from "@/lib/membership";
+import { recordAcceptance, requireAcceptance } from "@/lib/policies";
 import { handleError } from "@/utils/handleError";
 
 // Public customer sign-up (FR-SH-04). Staff accounts are created by an
@@ -12,6 +13,7 @@ import { handleError } from "@/utils/handleError";
 export async function POST(request: NextRequest) {
   try {
     const body = UserRegistrationRequestSchema.parse(await request.json());
+    requireAcceptance(body.acceptTerms); // Terms and Conditions + Privacy Policy
 
     const existingUser = await prisma.user.findUnique({
       where: { email: body.email },
@@ -25,7 +27,7 @@ export async function POST(request: NextRequest) {
 
     const passwordHash = await bcrypt.hash(body.password, 12);
 
-    await prisma.$transaction(async (tx) => {
+    const account = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           email: body.email,
@@ -52,7 +54,10 @@ export async function POST(request: NextRequest) {
       );
       // an existing customer (from an earlier enquiry) gets theirs now
       await ensureMembership(customer.id, tx);
+      return { userId: user.id, customerId: customer.id };
     });
+
+    await recordAcceptance({ context: "REGISTER", ...account, email: body.email, request: request });
 
     return NextResponse.json(
       { message: "User created successfully" },

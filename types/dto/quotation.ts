@@ -51,6 +51,8 @@ export const QuotationUpdateRequestSchema = toUpdateSchema(
 export const QuotationResponseRequestSchema = z.object({
   action: z.enum(["ACCEPT", "REJECT", "REQUEST_CHANGES"]),
   note: z.string().trim().max(2000).optional(),
+  // the customer ticked "I accept" (Terms, Privacy ... - see lib/policies.ts)
+  acceptTerms: z.boolean().optional(),
 });
 
 export type QuotationCreateRequest = z.infer<typeof QuotationCreateRequestSchema>;

@@ -21,6 +21,7 @@ export const UserRegistrationRequestSchema = z
     lastName: z.string().trim().min(1).max(50),
     password: passwordSchema,
     phone: z.string().trim().max(20).optional(),
+    acceptTerms: z.boolean().optional(), // Terms + Privacy ticked on the sign-up form
   })
   .strict(); // unknown keys such as "role" cause a 400
 

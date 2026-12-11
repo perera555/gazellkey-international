@@ -70,6 +70,7 @@ export const RentalBookingCreateRequestSchema = z
       .min(6, "Please enter a phone number so we can arrange delivery")
       .max(30),
     website: z.string().optional(), // honeypot: real people leave this empty
+    acceptTerms: z.boolean().optional(), // Terms, Payment, Cancellation, Refund ticked
   })
   .refine((data) => data.endDate >= data.startDate, {
     message: "The last day must be on or after the first day",

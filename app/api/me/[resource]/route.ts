@@ -74,7 +74,8 @@ export async function GET(request: NextRequest, { params }: ResourceContext) {
           prisma.quotation.findMany({
             where,
             ...paging,
-            include: { items: { orderBy: { sortOrder: "asc" } } },
+            // the kind of service decides which booking policy applies
+            include: { items: { orderBy: { sortOrder: "asc" } }, enquiry: { select: { serviceType: true } } },
           }),
           prisma.quotation.count({ where }),
         ]);

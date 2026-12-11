@@ -154,6 +154,7 @@ enum EntityType {
   SHIPMENT
   APPOINTMENT
   MEMBERSHIP
+  CUSTOMER_REQUEST
 }
 
 enum NotificationChannel {
@@ -341,6 +342,7 @@ model User {
   reviewsAdded       Review[]           @relation("ReviewAddedBy")
   galleryPhotos      GalleryPhoto[]
   pinDevices         PinDevice[]
+  customerRequests   CustomerRequest[]  @relation("CustomerRequestHandler")
 }
 
 // Staff quick sign-in with a PIN, only on a device where they turned it on
@@ -395,6 +397,7 @@ model Customer {
   rentalBookings     RentalBooking[]
   jobApplications    JobApplication[]
   membership         Membership?
+  customerRequests   CustomerRequest[]
 }
 
 // A customer's star rating and comment, shown on the website at once.
@@ -612,6 +615,7 @@ model Order {
   items     OrderItem[]
   payments  Payment[]
   shipments Shipment[]
+  requests  CustomerRequest[]
 
   @@index([division, status])
 }
@@ -1510,4 +1514,108 @@ model ShipmentMilestone {
   note        String?
   occurredAt  DateTime       @default(now())
   createdById String?
+}
+
+// ───────────── Legal: policies, acceptance records, customer requests ─────────────
+
+// One customer policy (Terms and Conditions, Privacy Policy, Refund Policy ...).
+// The website shows the PUBLISHED text; the admin edits it (Website > Policies & terms).
+// Publishing a new version keeps the old text in PolicyVersion.
+model Policy {
+  id             String          @id @default(uuid())
+  slug           String          @unique // e.g. terms, privacy, refund (the page address /policies/<slug>)
+  title          String
+  summary        String? // one or two lines for the list of policies
+  body           String // Markdown
+  category       String          @default("GENERAL") // GENERAL, BOOKINGS, TRAVEL, DATA
+  version        String          @default("1.0")
+  effectiveDate  DateTime
+  status         PublishStatus   @default(PUBLISHED)
+  legalReviewed  Boolean         @default(false) // checked by a lawyer?
+  reviewedBy     String? // the lawyer / firm that reviewed it
+  reviewedAt     DateTime?
+  sortOrder      Int             @default(0)
+  updatedById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  versions PolicyVersion[]
+
+  @@index([status, sortOrder])
+}
+
+// Earlier versions of a policy (what customers accepted at the time)
+model PolicyVersion {
+  id            String   @id @default(uuid())
+  policyId      String
+  policy        Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  version       String
+  title         String
+  body          String
+  effectiveDate DateTime
+  changeNote    String?
+  replacedAt    DateTime @default(now())
+  replacedById  String?
+
+  @@index([policyId, replacedAt])
+}
+
+// Proof that a customer accepted policies: which versions, when, for what
+// (sign up, enquiry, booking, checkout ...). Never edited or deleted.
+model PolicyAcceptance {
+  id         String   @id @default(uuid())
+  context    String // REGISTER, ENQUIRY, QUOTATION_ACCEPT, CHECKOUT, RENTAL_BOOKING
+  reference  String? // the enquiry / quotation / checkout / booking reference
+  policies   Json // [{ slug, version, title }]
+  userId     String?
+  customerId String?
+  email      String?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
+  @@index([reference])
+  @@index([createdAt])
+}
+
+enum CustomerRequestType {
+  CANCELLATION
+  REFUND
+  SUPPORT
+  COMPLAINT
+}
+
+enum CustomerRequestStatus {
+  OPEN
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  RESOLVED
+  CLOSED
+}
+
+// A customer asks to cancel a booking, for a refund, for help, or complains.
+// Staff answer it in the admin (Sales > Customer requests).
+model CustomerRequest {
+  id            String                @id @default(uuid())
+  reference     String                @unique // REQ-2026-00001
+  type          CustomerRequestType
+  status        CustomerRequestStatus @default(OPEN)
+  customerId    String
+  customer      Customer              @relation(fields: [customerId], references: [id])
+  orderId       String?
+  order         Order?                @relation(fields: [orderId], references: [id])
+  subject       String
+  message       String
+  amount        Decimal?              @db.Decimal(14, 2) // refund amount asked for (optional)
+  staffResponse String?
+  handledById   String?
+  handledBy     User?                 @relation("CustomerRequestHandler", fields: [handledById], references: [id])
+  respondedAt   DateTime?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([status, type])
+  @@index([customerId])
 }

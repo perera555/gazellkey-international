@@ -5,6 +5,7 @@ import { Division, EntityType, RentalStatus } from "@/app/generated/prisma/enums
 import { PRIVILEGES } from "@/lib/privileges";
 import { findOrCreateCustomer } from "@/lib/customers";
 import { notifyCustomer } from "@/lib/notifications";
+import { isCustomerOrVisitor, recordAcceptance, requireAcceptance } from "@/lib/policies";
 import { adminUrl, customerContact, smsOffice } from "@/lib/officeAlerts";
 import {
   assertItemsAvailable,
@@ -38,6 +39,10 @@ export async function POST(request: NextRequest) {
 
     const priced = await priceRentalRequest(body.items, start, end);
     const signedInUser = await getUser(request);
+    const fromCustomer = isCustomerOrVisitor(signedInUser);
+    if (fromCustomer) {
+      requireAcceptance(body.acceptTerms); // Terms, Payment, Cancellation, Refund
+    }
 
     const booking = await prisma.$transaction(async (tx) => {
       await assertItemsAvailable(tx, priced.lines, start, end);
@@ -81,6 +86,17 @@ export async function POST(request: NextRequest) {
         include: { customer: true, items: true },
       });
     });
+
+    if (fromCustomer) {
+      await recordAcceptance({
+        context: "RENTAL_BOOKING",
+        reference: booking.reference,
+        userId: signedInUser?.id,
+        customerId: booking.customerId,
+        email: booking.customer.email,
+        request: request,
+      });
+    }
 
     const dates = formatRentalDates(booking.startDate, booking.endDate);
     const itemList = booking.items.map((item) => `- ${item.quantity} x ${item.name}`).join("\n");

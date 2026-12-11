@@ -10,6 +10,7 @@ import {
 import { PRIVILEGES } from "@/lib/privileges";
 import { findOrCreateCustomer } from "@/lib/customers";
 import { notifyCustomer } from "@/lib/notifications";
+import { isCustomerOrVisitor, recordAcceptance, requireAcceptance } from "@/lib/policies";
 import { addEnquiryReminder, adminUrl, customerContact, smsOffice } from "@/lib/officeAlerts";
 import { customerSummaryFields, staffNameFields } from "@/lib/selects";
 import { EnquiryCreateRequestSchema } from "@/types/dto/enquiry";
@@ -38,6 +39,13 @@ export async function POST(request: NextRequest) {
     }
 
     const signedInUser = await getUser(request);
+    // visitors and customers acknowledge the Privacy Policy (and, for visas,
+    // the Visa Consultation Disclaimer); staff entering an enquiry do not
+    const fromCustomer = isCustomerOrVisitor(signedInUser);
+    const isVisa = /VISA/i.test(body.serviceType ?? "");
+    if (fromCustomer) {
+      requireAcceptance(body.acceptTerms);
+    }
 
     const enquiry = await prisma.$transaction(async (tx) => {
       const customer = await findOrCreateCustomer(
@@ -68,6 +76,17 @@ export async function POST(request: NextRequest) {
         include: { customer: true },
       });
     });
+
+    if (fromCustomer) {
+      await recordAcceptance({
+        context: isVisa ? "VISA_ENQUIRY" : "ENQUIRY",
+        reference: enquiry.reference,
+        userId: signedInUser?.id,
+        customerId: enquiry.customerId,
+        email: enquiry.customer.email,
+        request: request,
+      });
+    }
 
     await notifyCustomer({
       customer: enquiry.customer,

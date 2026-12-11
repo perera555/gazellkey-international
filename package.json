@@ -20,6 +20,7 @@
     "seed:fertilizer": "tsx prisma/seed-fertilizer.ts",
     "seed:old-site": "tsx prisma/seed-old-site.ts",
     "seed:branches": "tsx prisma/seed-branches.ts",
+    "seed:policies": "tsx prisma/seed-policies.ts",
     "test:api": "node tests/api-flow.mjs",
     "test:shop": "node tests/shop-flow.mjs"
   },

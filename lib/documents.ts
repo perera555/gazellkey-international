@@ -144,6 +144,10 @@ export async function resolveDocumentOwner(
       const record = await prisma.membership.findUnique({ where: { id: entityId } });
       return record && { customerId: record.customerId, division: null, assignedToId: null };
     }
+    case EntityType.CUSTOMER_REQUEST: {
+      const record = await prisma.customerRequest.findUnique({ where: { id: entityId }, include: { order: true } });
+      return record && { customerId: record.customerId, division: record.order?.division ?? null, assignedToId: null };
+    }
   }
 }
 

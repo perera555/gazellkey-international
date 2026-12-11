@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { abandonCheckout, getCheckoutResult, startCheckout } from "@/lib/shop";
+import { recordAcceptance, requireAcceptance } from "@/lib/policies";
 import { CheckoutRequestSchema } from "@/types/dto/shop";
 import { requireUser } from "@/utils/authentication";
 import { handleError } from "@/utils/handleError";
@@ -19,7 +20,15 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = CheckoutRequestSchema.parse(await request.json());
+    requireAcceptance(body.acceptTerms); // Terms, Payment, Refund, Cancellation
     const checkout = await startCheckout(auth.user, body);
+    await recordAcceptance({
+      context: "CHECKOUT",
+      reference: "checkoutReference" in checkout ? String(checkout.checkoutReference) : null,
+      userId: auth.user.id,
+      email: auth.user.email,
+      request: request,
+    });
     return NextResponse.json(
       { message: "Checkout started", data: checkout },
       { status: 201 },

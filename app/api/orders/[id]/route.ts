@@ -8,6 +8,7 @@ import {
 import { PRIVILEGES } from "@/lib/privileges";
 import { canViewOwnedRecord } from "@/lib/access";
 import { notifyCustomer } from "@/lib/notifications";
+import { policiesUrl } from "@/lib/policies";
 import { isShopOrder, releaseOrderStock } from "@/lib/stock";
 import { expireStaleCheckouts } from "@/lib/shop";
 import { customerSummaryFields } from "@/lib/selects";
@@ -147,8 +148,17 @@ export async function PUT(request: NextRequest, { params }: IdContext) {
       });
       await notifyCustomer({
         customer: order.customer,
-        subject: `Order ${order.reference} is now ${order.status.replace(/_/g, " ").toLowerCase()}`,
-        body: `Dear ${order.customer.firstName},\n\nThe status of your booking/order ${order.reference} changed to: ${order.status.replace(/_/g, " ").toLowerCase()}.`,
+        subject:
+          order.status == OrderStatus.CONFIRMED
+            ? `Booking confirmed - ${order.reference}`
+            : `Order ${order.reference} is now ${order.status.replace(/_/g, " ").toLowerCase()}`,
+        body:
+          order.status == OrderStatus.CONFIRMED
+            ? `Dear ${order.customer.firstName},\n\nYour booking ${order.reference} is confirmed. ` +
+              `Please keep this reference for any question, change, cancellation or refund request. ` +
+              `Changes and cancellations follow the conditions of your booking and of the airline, hotel or other supplier ` +
+              `(see our Cancellation Policy and Refund Policy: ${policiesUrl()}). You can see the booking and its payments in My account > Orders & bookings.`
+            : `Dear ${order.customer.firstName},\n\nThe status of your booking/order ${order.reference} changed to: ${order.status.replace(/_/g, " ").toLowerCase()}.`,
         entityType: EntityType.ORDER,
         entityId: order.id,
       });

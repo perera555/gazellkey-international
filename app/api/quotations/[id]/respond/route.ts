@@ -8,6 +8,7 @@ import {
 import { PRIVILEGES } from "@/lib/privileges";
 import { canViewOwnedRecord } from "@/lib/access";
 import { notifyCustomer } from "@/lib/notifications";
+import { policiesUrl, recordAcceptance, requireAcceptance, travelPoliciesFor } from "@/lib/policies";
 import { QuotationResponseRequestSchema } from "@/types/dto/quotation";
 import { hasPrivilege, requireUser } from "@/utils/authentication";
 import { ApiError, handleError, notFound } from "@/utils/handleError";
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest, { params }: IdContext) {
 
     const quotation = await prisma.quotation.findUnique({
       where: { id: id },
-      include: { items: true, customer: true },
+      include: { items: true, customer: true, enquiry: { select: { serviceType: true } } },
     });
 
     const isStaff = hasPrivilege(auth.user, PRIVILEGES.QUOTATIONS_EDIT);
@@ -116,6 +117,12 @@ export async function POST(request: NextRequest, { params }: IdContext) {
       return NextResponse.json({ message: "Quotation rejected" });
     }
 
+    // ACCEPT: the customer must accept the booking terms first (staff
+    // recording an answer given by phone / in person do not tick the box)
+    if (!isStaff) {
+      requireAcceptance(body.acceptTerms);
+    }
+
     // ACCEPT: create the booking / order from the quotation lines
     const order = await prisma.$transaction(async (tx) => {
       // conditional update = protection against a double click creating two orders
@@ -171,10 +178,29 @@ export async function POST(request: NextRequest, { params }: IdContext) {
       details: { orderId: order.id, recordedByStaff: isStaff },
     });
 
+    if (!isStaff) {
+      await recordAcceptance({
+        context: "QUOTATION_ACCEPT",
+        extraSlugs: quotation.division == "TRAVEL" ? travelPoliciesFor(quotation.enquiry?.serviceType) : [],
+        reference: order.reference,
+        userId: auth.user.id,
+        customerId: quotation.customerId,
+        email: quotation.customer.email,
+        request: request,
+      });
+    }
+
     await notifyCustomer({
       customer: quotation.customer,
-      subject: `Thank you - order ${order.reference} created`,
-      body: `Dear ${quotation.customer.firstName},\n\nYou accepted quotation ${quotation.reference}. Your booking/order reference is ${order.reference}. We will send payment instructions shortly.`,
+      subject: `Booking confirmation request - ${order.reference}`,
+      body:
+        `Dear ${quotation.customer.firstName},\n\nThank you. You accepted quotation ${quotation.reference}. ` +
+        `Your booking reference is ${order.reference} (status: pending).\n\n` +
+        `We will now check availability with the airline, hotel or other supplier and send you payment instructions. ` +
+        `Your booking is confirmed only when we send you the confirmation, and airline tickets are issued only after payment. ` +
+        `Prices and availability are not guaranteed until then.\n\n` +
+        `Your booking follows the Terms and Conditions, Payment, Cancellation and Refund policies you accepted (${policiesUrl()}). ` +
+        `You can follow it in My account > Orders & bookings.`,
       entityType: EntityType.ORDER,
       entityId: order.id,
     });

@@ -23,6 +23,8 @@ export const EnquiryCreateRequestSchema = z.object({
   itemId: idSchema.optional(),
   details: jsonObjectSchema.optional(), // travel dates, passenger count ...
   website: z.string().optional(), // honeypot: real people leave this empty
+  // the customer ticked "I accept" (Terms, Privacy ... - see lib/policies.ts)
+  acceptTerms: z.boolean().optional(),
 });
 
 // Staff update (assign, change status / priority)
