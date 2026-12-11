@@ -1307,6 +1307,29 @@ model Branch {
   @@index([status, country])
 }
 
+// ─────────────────────────── Partners ───────────────────────────
+// Companies we work with (airlines, hotels, tour operators, universities,
+// recruitment agencies ...), shown on the website's Our partners page. Staff
+// add them in the admin (Website > Partners); nothing shows until added, so
+// the site never names a partner the company has not confirmed.
+
+model Partner {
+  id          String        @id @default(uuid())
+  name        String
+  category    String        @default("Other") // Airline, Hotel, Tour operator ...
+  country     String?
+  logo        String? // /api/partners/logos/<name> (uploaded) or a link
+  website     String?
+  description String?
+  featured    Boolean       @default(false) // shown larger, first
+  sortOrder   Int           @default(100) // smaller first
+  status      PublishStatus @default(PUBLISHED)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, category])
+}
+
 // ─────────────────────────── Visa success stories ───────────────────────────
 // Customers who got their work visa with us share their story, photos and a
 // video link (lib/success-stories.ts). Shown on /success-stories only after
