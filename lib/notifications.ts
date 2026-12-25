@@ -4,10 +4,11 @@ import {
   NotificationChannel,
   NotificationStatus,
 } from "@/app/generated/prisma/enums";
+import { sendEmail } from "@/lib/email";
 import { sendSms } from "@/lib/sms";
 
 // NFR-11: email/SMS go through a replaceable interface.
-// To use a real provider (Resend, SendGrid, Twilio, Dialog/Mobitel SMS ...)
+// To use another provider (SendGrid, Twilio, Dialog/Mobitel SMS ...)
 // write an object with this shape and call setNotificationProvider() once.
 export interface NotificationProvider {
   send(message: {
@@ -18,17 +19,14 @@ export interface NotificationProvider {
   }): Promise<void>; // throw an error if sending fails
 }
 
-// SMS goes out through lib/sms.ts (Notify.lk); email is only logged until an
-// email provider is added here.
+// SMS goes out through lib/sms.ts (Notify.lk), email through lib/email.ts (Resend).
 const defaultProvider: NotificationProvider = {
   async send(message) {
     if (message.channel == NotificationChannel.SMS) {
       await sendSms(message.to, message.body);
       return;
     }
-    console.log(
-      `[${message.channel}] to ${message.to}: ${message.subject ?? ""}\n${message.body}`,
-    );
+    await sendEmail(message.to, message.subject ?? "Gazellekey International", message.body);
   },
 };
 
