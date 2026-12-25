@@ -1,11 +1,13 @@
 import prisma from "@/lib/prisma";
 import { EntityType, NotificationChannel, NotificationStatus } from "@/app/generated/prisma/enums";
 import { isCalendarEnabled, saveCalendarEvent } from "@/lib/googleCalendar";
+import { sendEmail } from "@/lib/email";
 import { sendSms } from "@/lib/sms";
 
 // Alerts for the office when a customer books an appointment or sends an
-// enquiry:
+// enquiry or another request:
 //   - an SMS to OFFICE_ALERT_PHONE (lib/sms.ts, needs Notify.lk set up)
+//   - an email to every mailbox in OFFICE_ALERT_EMAIL (lib/email.ts)
 //   - for enquiries, a short "Reply to enquiry" note in the office Google
 //     Calendar whose pop-up reminder reaches staff phones within minutes
 //     (appointments get their own calendar event, see lib/appointments.ts)
@@ -59,6 +61,53 @@ export async function smsOffice(message: string, entityType: EntityType, entityI
     }
   } catch (error) {
     console.error("Office SMS alert failed", error);
+  }
+}
+
+// The team mailboxes: OFFICE_ALERT_EMAIL (several with commas between them), or
+// the mailbox customers reply to. Each address once, however often it is listed.
+export function officeEmails() {
+  const list = process.env.OFFICE_ALERT_EMAIL?.trim() || process.env.EMAIL_REPLY_TO || "";
+  return [...new Set(list.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean))];
+}
+
+// Emails every team mailbox at the same time. Each one is its own message in
+// the notification history, so one bad address never stops the others.
+export async function emailOffice(subject: string, message: string, entityType: EntityType, entityId: string) {
+  const mailboxes = officeEmails();
+  if (mailboxes.length == 0) {
+    console.log(`[office email, no OFFICE_ALERT_EMAIL set] ${subject}`);
+    return;
+  }
+  await Promise.all(mailboxes.map((to) => emailOneMailbox(to, subject, message, entityType, entityId)));
+}
+
+async function emailOneMailbox(to: string, subject: string, message: string, entityType: EntityType, entityId: string) {
+  try {
+    const notification = await prisma.notification.create({
+      data: {
+        channel: NotificationChannel.EMAIL,
+        recipient: to,
+        subject: subject,
+        body: message,
+        entityType: entityType,
+        entityId: entityId,
+      },
+    });
+    try {
+      await sendEmail(to, subject, message, notification.id);
+      await prisma.notification.update({
+        where: { id: notification.id },
+        data: { status: NotificationStatus.SENT, sentAt: new Date() },
+      });
+    } catch (error) {
+      await prisma.notification.update({
+        where: { id: notification.id },
+        data: { status: NotificationStatus.FAILED, error: String(error) },
+      });
+    }
+  } catch (error) {
+    console.error("Office email alert failed", error);
   }
 }
 

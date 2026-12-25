@@ -11,7 +11,7 @@ import { PRIVILEGES } from "@/lib/privileges";
 import { findOrCreateCustomer } from "@/lib/customers";
 import { notifyCustomer } from "@/lib/notifications";
 import { isCustomerOrVisitor, recordAcceptance, requireAcceptance } from "@/lib/policies";
-import { addEnquiryReminder, adminUrl, customerContact, smsOffice } from "@/lib/officeAlerts";
+import { addEnquiryReminder, adminUrl, customerContact, emailOffice, smsOffice } from "@/lib/officeAlerts";
 import { customerSummaryFields, staffNameFields } from "@/lib/selects";
 import { EnquiryCreateRequestSchema } from "@/types/dto/enquiry";
 import {
@@ -96,13 +96,20 @@ export async function POST(request: NextRequest) {
       entityId: enquiry.id,
     });
 
-    // Office alerts after the customer has their answer: an SMS to the
-    // office phone and a "Reply to enquiry" reminder in Google Calendar
+    // Office alerts after the customer has their answer: an email to the team,
+    // an SMS to the office phone and a "Reply to enquiry" reminder in Google Calendar
     after(async () => {
+      const openUrl = adminUrl(`/enquiries?search=${encodeURIComponent(enquiry.reference)}`);
+      await emailOffice(
+        `New enquiry ${enquiry.reference}: ${enquiry.subject}`,
+        `Division: ${enquiry.division}\nCustomer: ${customerContact(enquiry.customer)}\nEmail: ${enquiry.customer.email}\n\n${enquiry.message}\n\nOpen it:\n${openUrl}`,
+        EntityType.ENQUIRY,
+        enquiry.id,
+      );
       await smsOffice(
         `Gazellekey: New ${enquiry.division.toLowerCase()} enquiry ${enquiry.reference}: "${enquiry.subject.slice(0, 60)}". ` +
           `${customerContact(enquiry.customer)}. ` +
-          `Open: ${adminUrl(`/enquiries?search=${encodeURIComponent(enquiry.reference)}`)}`,
+          `Open: ${openUrl}`,
         EntityType.ENQUIRY,
         enquiry.id,
       );

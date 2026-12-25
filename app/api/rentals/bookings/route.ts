@@ -6,7 +6,7 @@ import { PRIVILEGES } from "@/lib/privileges";
 import { findOrCreateCustomer } from "@/lib/customers";
 import { notifyCustomer } from "@/lib/notifications";
 import { isCustomerOrVisitor, recordAcceptance, requireAcceptance } from "@/lib/policies";
-import { adminUrl, customerContact, smsOffice } from "@/lib/officeAlerts";
+import { adminUrl, customerContact, emailOffice, smsOffice } from "@/lib/officeAlerts";
 import {
   assertItemsAvailable,
   assertValidDates,
@@ -114,9 +114,16 @@ export async function POST(request: NextRequest) {
     });
 
     after(async () => {
+      const openUrl = adminUrl(`/rentals/${booking.id}`);
+      await emailOffice(
+        `New rental request ${booking.reference}: ${EVENT_TYPE_LABELS[booking.eventType]}`,
+        `Dates: ${dates}\nVenue: ${booking.venue}, ${booking.city}\n${itemList}\nCustomer: ${customerContact(booking.customer)}\nEmail: ${booking.customer.email}\n\nOpen it:\n${openUrl}`,
+        EntityType.RENTAL_BOOKING,
+        booking.id,
+      );
       await smsOffice(
         `Gazellekey: New rental request ${booking.reference}, ${EVENT_TYPE_LABELS[booking.eventType]}, ${dates}, ${booking.city}. ` +
-          `${customerContact(booking.customer)}. Open: ${adminUrl(`/rentals/${booking.id}`)}`,
+          `${customerContact(booking.customer)}. Open: ${openUrl}`,
         EntityType.RENTAL_BOOKING,
         booking.id,
       );

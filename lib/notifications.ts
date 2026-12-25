@@ -16,6 +16,7 @@ export interface NotificationProvider {
     to: string;
     subject?: string;
     body: string;
+    id?: string; // the same id is never sent twice
   }): Promise<void>; // throw an error if sending fails
 }
 
@@ -26,7 +27,7 @@ const defaultProvider: NotificationProvider = {
       await sendSms(message.to, message.body);
       return;
     }
-    await sendEmail(message.to, message.subject ?? "Gazellekey International", message.body);
+    await sendEmail(message.to, message.subject ?? "Gazellekey International", message.body, message.id);
   },
 };
 
@@ -78,6 +79,7 @@ export async function notifyCustomer(message: CustomerMessage) {
           to: target.to,
           subject: message.subject,
           body: message.body,
+          id: notification.id,
         });
         await prisma.notification.update({
           where: { id: notification.id },

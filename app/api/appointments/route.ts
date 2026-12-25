@@ -14,11 +14,10 @@ import {
   lockSlot,
   MODE_LABELS,
   slotEnd,
-  syncAppointmentCalendar,
 } from "@/lib/appointments";
 import { findOrCreateCustomer } from "@/lib/customers";
 import { notifyCustomer } from "@/lib/notifications";
-import { adminUrl, customerContact, smsOffice } from "@/lib/officeAlerts";
+import { adminUrl, customerContact, emailOffice, smsOffice } from "@/lib/officeAlerts";
 import { customerSummaryFields, staffNameFields } from "@/lib/selects";
 import { AppointmentCreateRequestSchema } from "@/types/dto/appointment";
 import {
@@ -32,7 +31,8 @@ import { dateParam, enumParam, searchParam } from "@/utils/params";
 import getPageInfo, { buildPagination } from "@/utils/pageInfoRetrivel";
 
 // Public: any visitor can request an appointment, signed in or not.
-// It starts as REQUESTED; staff confirm it, which adds it to Google Calendar.
+// It starts as REQUESTED (pending). Only an admin can approve it, and only then
+// is it CONFIRMED, added to Google Calendar and confirmed to the customer.
 export async function POST(request: NextRequest) {
   try {
     const body = AppointmentCreateRequestSchema.parse(await request.json());
@@ -93,19 +93,25 @@ export async function POST(request: NextRequest) {
     await notifyCustomer({
       customer: appointment.customer,
       subject: `Appointment request ${appointment.reference} received`,
-      body: `Dear ${appointment.customer.firstName},\n\nThank you for booking with Gazellekey International. We received your appointment request about "${appointment.subject}".\n\nWhen: ${formatAppointmentTime(appointment.startAt)}\nType: ${MODE_LABELS[appointment.mode]}\n\nYour reference is ${appointment.reference}. We will email you again as soon as a member of our team confirms the time.`,
+      body: `Dear ${appointment.customer.firstName},\n\nThank you for booking with Gazellekey International. We received your appointment request about "${appointment.subject}".\n\nWhen: ${formatAppointmentTime(appointment.startAt)}\nType: ${MODE_LABELS[appointment.mode]}\n\nYour reference is ${appointment.reference}. This is not a confirmation yet: we will email you again as soon as our team has approved the time.`,
       entityType: EntityType.APPOINTMENT,
       entityId: appointment.id,
     });
 
-    // Office alerts after the customer has their answer: a yellow "To confirm"
-    // event in the office Google Calendar and an SMS to the office phone
+    // Office alerts after the customer has their answer: an email to the team
+    // and an SMS to the office phone
     after(async () => {
-      await syncAppointmentCalendar(appointment.id);
+      const approveUrl = adminUrl(`/appointments/${appointment.id}`);
+      await emailOffice(
+        `Approve appointment ${appointment.reference}: ${appointment.subject}`,
+        `A customer asked for an appointment. It is waiting for an administrator.\n\nWhen: ${formatAppointmentTime(appointment.startAt)}\nType: ${MODE_LABELS[appointment.mode]}\nCustomer: ${customerContact(appointment.customer)}\nEmail: ${appointment.customer.email}${appointment.message ? `\n\n${appointment.message}` : ""}\n\nApprove, reject or reschedule it:\n${approveUrl}`,
+        EntityType.APPOINTMENT,
+        appointment.id,
+      );
       await smsOffice(
         `Gazellekey: New appointment ${appointment.reference}, ${formatAppointmentTime(appointment.startAt)} (${MODE_LABELS[appointment.mode]}). ` +
           `${customerContact(appointment.customer)}. ` +
-          `Confirm: ${adminUrl(`/appointments/${appointment.id}`)}`,
+          `Approve: ${approveUrl}`,
         EntityType.APPOINTMENT,
         appointment.id,
       );

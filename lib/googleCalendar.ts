@@ -17,6 +17,7 @@ import * as jose from "jose";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const API_URL = "https://www.googleapis.com/calendar/v3";
+const TIMEOUT_MS = 10_000;
 const SCOPE = "https://www.googleapis.com/auth/calendar";
 
 export type CalendarEvent = {
@@ -75,6 +76,7 @@ async function getAccessToken() {
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion: assertion,
     }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const body = await response.json();
   if (!response.ok) {
@@ -98,6 +100,7 @@ async function googleRequest(method: string, path: string, body?: unknown) {
       ...(body ? { "content-type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (response.status == 204) {
     return null;
@@ -118,8 +121,15 @@ function eventsPath(eventId?: string) {
   return `/calendars/${calendar}/events${eventId ? `/${encodeURIComponent(eventId)}` : ""}`;
 }
 
+// Every appointment has one fixed event id, so saving it twice at the same
+// moment can never put two events in the calendar (Google allows a-v and 0-9).
+export function appointmentEventId(appointmentId: string) {
+  return `apt${appointmentId.replace(/-/g, "").toLowerCase()}`;
+}
+
 function toGoogleEvent(event: CalendarEvent) {
   return {
+    status: "confirmed", // also brings back an event deleted by hand
     summary: event.summary,
     description: event.description,
     location: event.location ?? undefined,
@@ -161,7 +171,17 @@ export async function saveCalendarEvent(
       }
     }
   }
-  const created = await googleRequest("POST", eventsPath(), toGoogleEvent(event));
+  const fixedId = event.appointmentId ? appointmentEventId(event.appointmentId) : undefined;
+  let created;
+  try {
+    created = await googleRequest("POST", eventsPath(), { ...toGoogleEvent(event), id: fixedId });
+  } catch (error) {
+    // 409 = this appointment already has its event: update that one
+    if (!fixedId || (error as { status?: number }).status != 409) {
+      throw error;
+    }
+    created = await googleRequest("PATCH", eventsPath(fixedId), toGoogleEvent(event));
+  }
   return { id: created.id, htmlLink: created.htmlLink };
 }
 

@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   Division,
   EntityType,
@@ -9,6 +9,7 @@ import {
 import { PRIVILEGES } from "@/lib/privileges";
 import { findOrCreateCustomer } from "@/lib/customers";
 import { notifyCustomer } from "@/lib/notifications";
+import { adminUrl, customerContact, emailOffice } from "@/lib/officeAlerts";
 import { customerSummaryFields } from "@/lib/selects";
 import { EventRegistrationRequestSchema } from "@/types/dto/event";
 import {
@@ -122,6 +123,15 @@ export async function POST(request: NextRequest, { params }: IdContext) {
       entityType: EntityType.EVENT_REGISTRATION,
       entityId: registration.id,
     });
+
+    after(() =>
+      emailOffice(
+        `New event registration ${registration.reference}: ${event.name}`,
+        `Event: ${event.name}\nSeats: ${seats}\nStatus: ${isPaid ? "waiting for payment" : "confirmed (free event)"}\nCustomer: ${customerContact(registration.customer)}\nEmail: ${registration.customer.email}\n\nOpen the admin portal:\n${adminUrl("/catalogue/events")}`,
+        EntityType.EVENT_REGISTRATION,
+        registration.id,
+      ),
+    );
 
     return NextResponse.json(
       {

@@ -5,12 +5,12 @@ import {
   Division,
 } from "@/app/generated/prisma/enums";
 import {
+  appointmentEventId,
   deleteCalendarEvent,
   getBusyTimes,
   isCalendarEnabled,
   saveCalendarEvent,
 } from "@/lib/googleCalendar";
-import { adminUrl } from "@/lib/officeAlerts";
 import { ApiError } from "@/utils/handleError";
 import { Db } from "@/utils/reference";
 
@@ -154,11 +154,15 @@ export async function assertNoClash(
   }
 }
 
-// Stops two people booking the same slot at the same moment: the second
-// transaction waits here until the first one has saved its appointment.
-export async function lockSlot(db: Db, division: Division, start: Date) {
-  const key = `appointment:${division}:${start.toISOString()}`;
-  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+// Stops two people booking overlapping times at the same moment: the second
+// transaction waits here until the first one has saved its appointment. The
+// whole day is locked, because 10:00-11:00 also clashes with 10:30-11:00.
+export async function lockSlot(db: Db, division: Division, start: Date, end = start) {
+  const days = [...new Set([localDay(start), localDay(end)])].sort();
+  for (const day of days) {
+    const key = `appointment:${division}:${day}`;
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+  }
 }
 
 // "Wednesday, 14 October 2026 at 10:30 (Sri Lanka time)"
@@ -262,11 +266,11 @@ export function customerAppointmentView<
   };
 }
 
-// Copies the appointment to the office Google Calendar: REQUESTED (yellow,
-// "To confirm"), CONFIRMED and COMPLETED have an event, every other status
-// has none. Never throws - a Google problem is stored in calendarError so
-// staff can see it and press "Sync again".
-export async function syncAppointmentCalendar(appointmentId: string) {
+// Copies the appointment to the office Google Calendar. Only approved
+// appointments (CONFIRMED, COMPLETED) have an event; every other status has
+// none. Never throws - a Google problem is stored in calendarError so staff
+// can see it and press "Sync again".
+export async function syncAppointmentCalendar(appointmentId: string, attempt = 1) {
   if (!isCalendarEnabled()) {
     return;
   }
@@ -282,9 +286,7 @@ export async function syncAppointmentCalendar(appointmentId: string) {
     return;
   }
 
-  const toConfirm = appointment.status == AppointmentStatus.REQUESTED;
   const wantsEvent =
-    toConfirm ||
     appointment.status == AppointmentStatus.CONFIRMED ||
     appointment.status == AppointmentStatus.COMPLETED;
 
@@ -301,9 +303,8 @@ export async function syncAppointmentCalendar(appointmentId: string) {
       const event = await saveCalendarEvent(
         {
           appointmentId: appointment.id,
-          summary: `${toConfirm ? "To confirm: " : ""}${appointment.subject} - ${customerName} [${appointment.reference}]`,
+          summary: `${appointment.subject} - ${customerName} [${appointment.reference}]`,
           description: [
-            toConfirm ? `NEW REQUEST - please confirm it in the admin portal:\n${adminUrl(`/appointments/${appointment.id}`)}\n` : null,
             `Appointment ${appointment.reference} (${appointment.division})`,
             `Type: ${MODE_LABELS[appointment.mode]}`,
             `Customer: ${customerName}${customer.companyName ? `, ${customer.companyName}` : ""}`,
@@ -322,9 +323,9 @@ export async function syncAppointmentCalendar(appointmentId: string) {
           start: appointment.startAt,
           end: appointment.endAt,
           timeZone: APPOINTMENT_HOURS.timeZone,
-          // phone reminders: the day before and an hour before (plus 15 min once confirmed)
-          reminderMinutes: toConfirm ? [24 * 60, 60] : [24 * 60, 60, 15],
-          colorId: toConfirm ? "5" : "10", // yellow = to confirm, green = confirmed
+          // phone reminders: the day before, an hour before and 15 minutes before
+          reminderMinutes: [24 * 60, 60, 15],
+          colorId: "10", // green
         },
         appointment.googleEventId,
       );
@@ -338,8 +339,9 @@ export async function syncAppointmentCalendar(appointmentId: string) {
           calendarError: null,
         },
       });
-    } else if (appointment.googleEventId) {
-      await deleteCalendarEvent(appointment.googleEventId);
+    } else if (appointment.googleEventId || appointment.calendarError) {
+      // an earlier error can mean the event exists but its id was never saved
+      await deleteCalendarEvent(appointment.googleEventId ?? appointmentEventId(appointment.id));
       await prisma.appointment.update({
         where: { id: appointment.id },
         data: {
@@ -349,6 +351,21 @@ export async function syncAppointmentCalendar(appointmentId: string) {
           calendarError: null,
         },
       });
+    }
+
+    // Cancelled or moved by someone else while Google was answering? Then the
+    // calendar shows the old state: copy it once more.
+    const now = await prisma.appointment.findUnique({
+      where: { id: appointmentId },
+      select: { status: true, startAt: true, endAt: true },
+    });
+    const changed =
+      now != null &&
+      (now.status != appointment.status ||
+        now.startAt.getTime() != appointment.startAt.getTime() ||
+        now.endAt.getTime() != appointment.endAt.getTime());
+    if (changed && attempt < 3) {
+      await syncAppointmentCalendar(appointmentId, attempt + 1);
     }
   } catch (error) {
     console.error("Google Calendar sync failed", error);

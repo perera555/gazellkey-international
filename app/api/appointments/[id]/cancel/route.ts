@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
-import { AppointmentStatus, EntityType } from "@/app/generated/prisma/enums";
+import { AppointmentStatus, EntityType, Role } from "@/app/generated/prisma/enums";
 import { PRIVILEGES } from "@/lib/privileges";
 import {
   ACTIVE_STATUSES,
@@ -10,6 +10,7 @@ import {
 } from "@/lib/appointments";
 import { isRecordOwner } from "@/lib/access";
 import { notifyCustomer } from "@/lib/notifications";
+import { customerContact, emailOffice } from "@/lib/officeAlerts";
 import { AppointmentCancelRequestSchema } from "@/types/dto/appointment";
 import {
   canAccessDivision,
@@ -45,8 +46,12 @@ export async function POST(request: NextRequest, { params }: IdContext) {
     const isStaff =
       hasPrivilege(auth.user, PRIVILEGES.APPOINTMENTS_EDIT) &&
       canAccessDivision(auth.user, existing.division);
-    if (!isStaff && !(await isRecordOwner(auth.user, existing))) {
+    const isOwner = await isRecordOwner(auth.user, existing);
+    if (!isStaff && !isOwner) {
       return notFound("Appointment");
+    }
+    if (!isOwner && auth.user.role != Role.ADMIN && existing.status == AppointmentStatus.REQUESTED) {
+      throw new ApiError(403, "Only an administrator can decide about a pending appointment.");
     }
 
     if (!ACTIVE_STATUSES.includes(existing.status)) {
@@ -59,10 +64,15 @@ export async function POST(request: NextRequest, { params }: IdContext) {
     const reason =
       body.reason || (isStaff ? "Cancelled by our team" : "Cancelled by the customer");
 
-    const appointment = await prisma.appointment.update({
-      where: { id: id },
+    // only if it was not changed or cancelled by someone else just now
+    const saved = await prisma.appointment.updateMany({
+      where: { id: id, status: existing.status, updatedAt: existing.updatedAt },
       data: { status: AppointmentStatus.CANCELLED, cancelReason: reason },
     });
+    if (saved.count == 0) {
+      throw new ApiError(409, "This appointment was just changed. Please refresh the page.");
+    }
+    const appointment = await prisma.appointment.findUniqueOrThrow({ where: { id: id } });
 
     await syncAppointmentCalendar(id);
 
@@ -81,6 +91,13 @@ export async function POST(request: NextRequest, { params }: IdContext) {
       entityType: EntityType.APPOINTMENT,
       entityId: id,
     });
+
+    await emailOffice(
+      `Appointment ${existing.reference} cancelled: ${existing.subject}`,
+      `This appointment was cancelled.\n\nWhen: ${formatAppointmentTime(existing.startAt)}\nCustomer: ${customerContact(existing.customer)}\nReason: ${reason}`,
+      EntityType.APPOINTMENT,
+      id,
+    );
 
     return NextResponse.json({
       message: "Appointment cancelled",

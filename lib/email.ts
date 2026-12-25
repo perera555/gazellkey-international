@@ -22,7 +22,8 @@ function config() {
 
 // Throws when the email was not accepted, also when email is not set up, so
 // the message history never says SENT for an email that did not go out.
-export async function sendEmail(to: string, subject: string, text: string) {
+// onceKey: Resend sends only one email per key, even if the request is repeated.
+export async function sendEmail(to: string, subject: string, text: string, onceKey?: string) {
   const settings = config();
   if (settings == null) {
     console.log(`[email not set up] to ${to}: ${subject}\n${text}`);
@@ -33,6 +34,7 @@ export async function sendEmail(to: string, subject: string, text: string) {
     headers: {
       authorization: `Bearer ${settings.apiKey}`,
       "content-type": "application/json",
+      ...(onceKey ? { "idempotency-key": onceKey } : {}),
     },
     body: JSON.stringify({
       from: settings.from,

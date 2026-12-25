@@ -13,7 +13,7 @@ import { findOrCreateCustomer } from "@/lib/customers";
 import { approvalFor } from "@/lib/documents";
 import { isAcceptingApplications } from "@/lib/jobs";
 import { notifyCustomer } from "@/lib/notifications";
-import { adminUrl, customerContact, smsOffice } from "@/lib/officeAlerts";
+import { adminUrl, customerContact, emailOffice, smsOffice } from "@/lib/officeAlerts";
 import { toDay } from "@/lib/rentals";
 import { customerSummaryFields } from "@/lib/selects";
 import { deleteStoredFile, saveFile } from "@/lib/storage";
@@ -183,9 +183,16 @@ export async function POST(request: NextRequest) {
     });
 
     after(async () => {
+      const openUrl = adminUrl(`/jobs/applications/${application.id}`);
+      await emailOffice(
+        `New job application ${application.reference}: ${vacancy.title}, ${vacancy.country}`,
+        `Job: ${vacancy.title}, ${vacancy.country} (${vacancy.reference})\nCustomer: ${customerContact(application.customer)}\nEmail: ${application.customer.email}\n\nOpen it:\n${openUrl}`,
+        EntityType.JOB_APPLICATION,
+        application.id,
+      );
       await smsOffice(
         `Gazellekey: New ${user ? "" : "quick "}job application ${application.reference} for ${vacancy.title} (${vacancy.country}). ` +
-          `${customerContact(application.customer)}. Open: ${adminUrl(`/jobs/applications/${application.id}`)}`,
+          `${customerContact(application.customer)}. Open: ${openUrl}`,
         EntityType.JOB_APPLICATION,
         application.id,
       );

@@ -4,7 +4,7 @@ import { EntityType, OrderStatus } from "@/app/generated/prisma/enums";
 import { findOrCreateCustomer, getCustomerForUser } from "@/lib/customers";
 import { FIRST_REPLY_DAYS, NEEDS_ORDER, REQUEST_TYPE_LABELS } from "@/lib/customer-requests";
 import { notifyCustomer } from "@/lib/notifications";
-import { adminUrl, customerContact, smsOffice } from "@/lib/officeAlerts";
+import { adminUrl, customerContact, emailOffice, smsOffice } from "@/lib/officeAlerts";
 import { CustomerRequestCreateSchema } from "@/types/dto/policy";
 import { requireUser } from "@/utils/authentication";
 import { ApiError, handleError } from "@/utils/handleError";
@@ -120,9 +120,16 @@ export async function POST(request: NextRequest) {
     });
 
     after(async () => {
+      const openUrl = adminUrl(`/requests/${created.id}`);
+      await emailOffice(
+        `New ${label.toLowerCase()} ${created.reference}: ${created.subject}`,
+        `${order ? `Booking: ${order.reference}\n` : ""}Customer: ${customerContact(customer)}\nEmail: ${customer.email}\n\nOpen it:\n${openUrl}`,
+        EntityType.CUSTOMER_REQUEST,
+        created.id,
+      );
       await smsOffice(
         `Gazellekey: New ${label.toLowerCase()} ${created.reference}${order ? ` for ${order.reference}` : ""}. ` +
-          `${customerContact(customer)}. Open: ${adminUrl(`/requests/${created.id}`)}`,
+          `${customerContact(customer)}. Open: ${openUrl}`,
         EntityType.CUSTOMER_REQUEST,
         created.id,
       );

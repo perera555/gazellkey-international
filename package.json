@@ -22,7 +22,8 @@
     "seed:branches": "tsx prisma/seed-branches.ts",
     "seed:policies": "tsx prisma/seed-policies.ts",
     "test:api": "node tests/api-flow.mjs",
-    "test:shop": "node tests/shop-flow.mjs"
+    "test:shop": "node tests/shop-flow.mjs",
+    "test:appointments": "tsx tests/appointment-approval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

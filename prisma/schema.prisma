@@ -287,8 +287,9 @@ enum RecordStatus {
 }
 
 enum AppointmentStatus {
-  REQUESTED
+  REQUESTED // pending: waiting for an admin to approve it
   CONFIRMED
+  REJECTED
   COMPLETED
   CANCELLED
   NO_SHOW
