@@ -1,9 +1,10 @@
 import prisma from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
+import { DocumentType } from "@/app/generated/prisma/enums";
 import { PRIVILEGES } from "@/lib/privileges";
 import { deleteStoredFile } from "@/lib/storage";
 import { canAccessDivision, requirePrivilege } from "@/utils/authentication";
-import { handleError, notFound } from "@/utils/handleError";
+import { ApiError, handleError, notFound } from "@/utils/handleError";
 import { audit } from "@/utils/audit";
 import { IdContext } from "@/utils/params";
 
@@ -22,6 +23,10 @@ export async function DELETE(request: NextRequest, { params }: IdContext) {
       (document.division && !canAccessDivision(auth.user, document.division))
     ) {
       return notFound("Document");
+    }
+
+    if (document.type == DocumentType.PAYMENT_SLIP) {
+      throw new ApiError(409, "Payment slips are part of the payment history and cannot be deleted.");
     }
 
     await prisma.document.delete({ where: { id: id } });

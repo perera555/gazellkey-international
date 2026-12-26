@@ -90,6 +90,11 @@ export async function GET(request: NextRequest, { params }: ResourceContext) {
             include: {
               items: { orderBy: { sortOrder: "asc" } },
               shipments: { include: { milestones: true } },
+              // so the order can show "upload your slip" or "payment approved"
+              payments: {
+                orderBy: { createdAt: "desc" },
+                select: { id: true, method: true, provider: true, status: true, slipDocumentId: true, rejectionReason: true },
+              },
             },
           }),
           prisma.order.count({ where: mine }),

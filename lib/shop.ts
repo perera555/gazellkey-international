@@ -49,7 +49,7 @@ import { divisionReference, nextReference } from "@/utils/reference";
 //        BANK_TRANSFER  -> customer is shown our bank details
 //   2. paid -> payments PAID, orders CONFIRMED, items SOLD
 //        PAYHERE: POST /api/shop/payhere/notify   STRIPE: POST /api/shop/webhook
-//        BANK_TRANSFER: Finance confirms in the admin portal
+//        BANK_TRANSFER: customer sends the slip, an admin approves it (lib/bank-transfers.ts)
 //   3. not paid in time -> payments FAILED, orders CANCELLED, stock given back
 //
 // All payments of one checkout share a checkoutReference (CHK-2026-00001),
@@ -60,7 +60,7 @@ const CARD_HOLD_MINUTES = 60;
 // Stripe's own session lifetime (its minimum is 30 minutes)
 const STRIPE_SESSION_MINUTES = 30;
 
-function bankHoldDays() {
+export function bankHoldDays() {
   const days = Number(process.env.BANK_TRANSFER_HOLD_DAYS ?? 3);
   return Number.isFinite(days) && days > 0 ? days : 3;
 }
@@ -520,7 +520,7 @@ export async function startCheckout(
         `within ${bankHoldDays()} days and write ${checkoutReference} as the payment reference.\n\n` +
         `${bankDetailsText(bank)}\n\n` +
         (bank.note ? `${bank.note}\n\n` : "") +
-        `We hold your items until then. When the money arrives we confirm your order and your receipt is ready under My account > Payments.`,
+        `After paying, upload your payment slip here:\n${successUrl}\n\nWe hold your items until then. When we have approved the payment your order is confirmed and your receipt is ready under My account > Payments.`,
       entityType: EntityType.ORDER,
       entityId: orders[0].id,
     });
@@ -742,17 +742,23 @@ export async function completeStripeSession(session: Stripe.Checkout.Session) {
 
 // ─────────────────────────── Not paid ───────────────────────────
 
+// Not paid, and no bank slip waiting for an administrator (such an order must
+// not be cancelled under the customer who already paid)
+const STILL_UNPAID = {
+  OR: [{ status: PaymentStatus.PENDING, slipDocumentId: null }, { status: PaymentStatus.REJECTED }],
+};
+
 // The checkout ended without payment (expired, failed, gateway down):
 // payments FAILED, orders CANCELLED, held stock given back. Safe to repeat.
 export async function cancelCheckout(checkoutReference: string, reason: string) {
   const cancelledOrderIds = await prisma.$transaction(async (tx) => {
     const payments = await tx.payment.findMany({
-      where: { checkoutReference: checkoutReference, status: PaymentStatus.PENDING },
+      where: { checkoutReference: checkoutReference, ...STILL_UNPAID },
     });
     const orderIds: string[] = [];
     for (const payment of payments) {
       const changed = await tx.payment.updateMany({
-        where: { id: payment.id, status: PaymentStatus.PENDING },
+        where: { id: payment.id, ...STILL_UNPAID },
         data: { status: PaymentStatus.FAILED, note: reason },
       });
       if (changed.count == 0) {
@@ -821,13 +827,19 @@ async function syncCheckout(checkoutReference: string) {
 // Runs before every checkout and before staff change a shop order.
 export async function expireStaleCheckouts() {
   const now = Date.now();
+  const bankLimit = new Date(now - bankHoldDays() * 86_400_000);
   const stale = await prisma.payment.findMany({
     where: {
-      status: PaymentStatus.PENDING,
       checkoutReference: { not: null },
       OR: [
-        { provider: { not: null }, createdAt: { lt: new Date(now - CARD_HOLD_MINUTES * 60_000) } },
-        { provider: null, createdAt: { lt: new Date(now - bankHoldDays() * 86_400_000) } },
+        {
+          status: PaymentStatus.PENDING,
+          provider: { not: null },
+          createdAt: { lt: new Date(now - CARD_HOLD_MINUTES * 60_000) },
+        },
+        { status: PaymentStatus.PENDING, provider: null, slipDocumentId: null, createdAt: { lt: bankLimit } },
+        // slip rejected: the same number of days again to send a new one
+        { status: PaymentStatus.REJECTED, reviewedAt: { lt: bankLimit } },
       ],
     },
     include: { customer: true, order: true },

@@ -47,7 +47,8 @@ export async function GET(request: NextRequest, { params }: IdContext) {
       return notFound("Payment");
     }
     // refunded payments keep their receipt (it shows the refund)
-    if (payment.status == PaymentStatus.PENDING || payment.status == PaymentStatus.FAILED) {
+    const unpaid: PaymentStatus[] = [PaymentStatus.PENDING, PaymentStatus.REJECTED, PaymentStatus.FAILED];
+    if (unpaid.includes(payment.status)) {
       throw new ApiError(409, "A receipt is available once the payment is confirmed.");
     }
 

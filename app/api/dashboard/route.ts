@@ -48,6 +48,7 @@ export async function GET(request: NextRequest) {
       quotesAwaitingReply,
       activeOrders,
       paymentsToConfirm,
+      slipsToApprove,
       delayedShipments,
       enquiriesByDivision,
       recentEnquiries,
@@ -100,6 +101,9 @@ export async function GET(request: NextRequest) {
       prisma.payment.count({
         where: { order: inMyDivisions, status: PaymentStatus.PENDING },
       }),
+      prisma.payment.count({
+        where: { order: inMyDivisions, status: PaymentStatus.PENDING, slipDocumentId: { not: null } },
+      }),
       prisma.shipment.count({
         where: { order: inMyDivisions, isDelayed: true },
       }),
@@ -136,6 +140,7 @@ export async function GET(request: NextRequest) {
           quotesAwaitingReply,
           activeOrders,
           paymentsToConfirm,
+          slipsToApprove,
           delayedShipments,
           appointmentsToConfirm,
         },

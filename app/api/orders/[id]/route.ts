@@ -20,6 +20,7 @@ import {
 } from "@/utils/authentication";
 import { ApiError, handleError, notFound } from "@/utils/handleError";
 import { audit } from "@/utils/audit";
+import { toCents } from "@/utils/money";
 import { IdContext } from "@/utils/params";
 
 // Which status may follow which (SRS 5.2)
@@ -87,6 +88,13 @@ export async function PUT(request: NextRequest, { params }: IdContext) {
     }
 
     const shopOrder = isShopOrder(existing);
+    // released by the payment, never by hand (lib/payments.ts)
+    if (statusChanged && shopOrder && body.status == OrderStatus.CONFIRMED && toCents(existing.amountPaid) < toCents(existing.total)) {
+      throw new ApiError(
+        409,
+        "This online order is not paid yet. Approve its payment under Bank transfers - the order is then confirmed automatically.",
+      );
+    }
     if (statusChanged && shopOrder) {
       // a card payment still open on PayHere / Stripe could be paid any moment
       const paying = await prisma.payment.count({
@@ -118,7 +126,7 @@ export async function PUT(request: NextRequest, { params }: IdContext) {
           await releaseOrderStock(tx, id);
           // e.g. a bank transfer that will not come any more
           await tx.payment.updateMany({
-            where: { orderId: id, status: PaymentStatus.PENDING },
+            where: { orderId: id, status: { in: [PaymentStatus.PENDING, PaymentStatus.REJECTED] } },
             data: { status: PaymentStatus.FAILED, note: "Order cancelled" },
           });
         }

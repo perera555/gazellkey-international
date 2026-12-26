@@ -9,6 +9,7 @@ import { handleError, notFound } from "@/utils/handleError";
 import { audit } from "@/utils/audit";
 import { IdContext } from "@/utils/params";
 
+// ?download=1 saves the file instead of opening it
 export async function GET(request: NextRequest, { params }: IdContext) {
   const { id } = await params;
 
@@ -37,13 +38,14 @@ export async function GET(request: NextRequest, { params }: IdContext) {
     }
 
     const file = await readStoredFile(document.storageKey);
+    const download = request.nextUrl.searchParams.get("download") == "1";
     const safeName = document.fileName.replace(/[^\w.\- ]/g, "_");
 
     return new NextResponse(new Uint8Array(file), {
       headers: {
         "Content-Type": document.mimeType,
         "Content-Length": String(file.length),
-        "Content-Disposition": `inline; filename="${safeName}"`,
+        "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${safeName}"`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

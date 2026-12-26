@@ -4,6 +4,7 @@ import { EntityType, PaymentStatus } from "@/app/generated/prisma/enums";
 import { PRIVILEGES } from "@/lib/privileges";
 import { canViewOwnedRecord } from "@/lib/access";
 import { notifyCustomer } from "@/lib/notifications";
+import { isBankTransfer, reviewTransfer } from "@/lib/bank-transfers";
 import { addPaymentToOrder } from "@/lib/payments";
 import { websiteUrl } from "@/lib/stripe";
 import { PaymentUpdateRequestSchema } from "@/types/dto/order";
@@ -44,7 +45,9 @@ export async function GET(request: NextRequest, { params }: IdContext) {
   return NextResponse.json({ message: "Payment fetched", data: payment });
 }
 
-// Finance confirms (PAID) or rejects (FAILED) a pending payment.
+// Finance confirms (PAID) or rejects (FAILED) a pending payment (cash ...).
+// Bank transfers are for administrators only and are decided in
+// lib/bank-transfers.ts, where a rejected customer can send a new slip.
 // When the order is fully paid, a PENDING order becomes CONFIRMED.
 export async function PUT(request: NextRequest, { params }: IdContext) {
   const { id } = await params;
@@ -65,6 +68,17 @@ export async function PUT(request: NextRequest, { params }: IdContext) {
       !canAccessDivision(auth.user, existing.order.division)
     ) {
       return notFound("Payment");
+    }
+    if (isBankTransfer(existing)) {
+      await reviewTransfer(
+        auth.user,
+        id,
+        body.status == "PAID"
+          ? { decision: "APPROVE", bankReference: body.providerReference }
+          : { decision: "REJECT", reason: body.note || "We could not find this payment in our bank account." },
+      );
+      const payment = await prisma.payment.findUniqueOrThrow({ where: { id: id } });
+      return NextResponse.json({ message: "Payment updated", data: payment });
     }
     if (existing.status != PaymentStatus.PENDING) {
       throw new ApiError(409, "Only pending payments can be confirmed.");

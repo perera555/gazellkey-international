@@ -72,6 +72,7 @@ enum OrderStatus {
 
 enum PaymentStatus {
   PENDING
+  REJECTED // bank transfer slip not accepted; the customer may send a new one
   PAID
   FAILED
   PARTIALLY_REFUNDED
@@ -108,6 +109,7 @@ enum DocumentType {
   SHIPPING_RECORD
   CV // candidate's CV for an overseas job
   PHOTO // passport-size photo
+  PAYMENT_SLIP // proof of a bank transfer, see lib/bank-transfers.ts
   OTHER
 }
 
@@ -658,6 +660,14 @@ model Payment {
   confirmedById     String?
   confirmedBy       User?         @relation("PaymentConfirmer", fields: [confirmedById], references: [id])
   paidAt            DateTime?
+  // Bank transfer: the slip waiting for (or last checked by) an administrator.
+  // PENDING without a slip = the customer still has to send it.
+  slipDocumentId    String?
+  slipDocument      Document?     @relation("PaymentSlip", fields: [slipDocumentId], references: [id], onDelete: Restrict)
+  slipSubmittedAt   DateTime?
+  transferDate      DateTime?     @db.Date // day the customer says they paid
+  reviewedAt        DateTime? // when it was approved or rejected (by confirmedBy)
+  rejectionReason   String?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
@@ -665,6 +675,7 @@ model Payment {
 
   @@index([status])
   @@index([checkoutReference])
+  @@index([slipDocumentId])
 }
 
 model Refund {
@@ -701,6 +712,8 @@ model Document {
   reviewedBy   User?          @relation("DocumentReviewer", fields: [reviewedById], references: [id])
   reviewedAt   DateTime?
   reviewNote   String? // reason when an admin cancels
+  contentHash  String? // payment slips: finds the same file sent twice
+  slipOf       Payment[]      @relation("PaymentSlip")
   createdAt    DateTime       @default(now())
 
   @@index([entityType, entityId])
