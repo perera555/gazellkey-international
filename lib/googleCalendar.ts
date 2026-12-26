@@ -7,7 +7,8 @@ import * as jose from "jose";
 //   2. IAM -> Service accounts -> create one -> Keys -> add a JSON key
 //   3. In Google Calendar, share the company calendar with the service
 //      account's email and give it "Make changes to events"
-//   4. Put these in .env:
+//   4. Put these in the settings of THIS project, the API (.env here, and the
+//      "gazellekey-api" project on Vercel - not the website or admin project):
 //        GOOGLE_CALENDAR_ID            (calendar settings -> "Calendar ID")
 //        GOOGLE_SERVICE_ACCOUNT_EMAIL  (client_email from the JSON key)
 //        GOOGLE_PRIVATE_KEY            (private_key from the JSON key, with \n)
@@ -36,14 +37,32 @@ export type CalendarEvent = {
   transparent?: boolean; // "show as free": a to-do note, not a meeting
 };
 
+const SETTINGS = ["GOOGLE_CALENDAR_ID", "GOOGLE_SERVICE_ACCOUNT_EMAIL", "GOOGLE_PRIVATE_KEY"];
+
+// Names (never values) of the settings still to be filled in
+export function missingCalendarSettings() {
+  return SETTINGS.filter((name) => !process.env[name]?.trim());
+}
+
+// The key is often pasted without its BEGIN/END lines, with quotes, or with \n
+// written out. Only the text between those lines matters, so rebuild the rest.
+function cleanPrivateKey(value: string) {
+  const text = value
+    .replace(/\\[nr]/g, "")
+    .replace(/-----[A-Z ]+-----/g, "")
+    .replace(/[^A-Za-z0-9+/=]/g, "");
+  const lines = text.match(/.{1,64}/g) ?? [];
+  return ["-----BEGIN PRIVATE KEY-----", ...lines, "-----END PRIVATE KEY-----", ""].join("\n");
+}
+
 function config() {
-  const calendarId = process.env.GOOGLE_CALENDAR_ID;
-  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const privateKey = process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  const calendarId = process.env.GOOGLE_CALENDAR_ID?.trim();
+  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim();
+  const privateKey = process.env.GOOGLE_PRIVATE_KEY?.trim();
   if (!calendarId || !email || !privateKey) {
     return null;
   }
-  return { calendarId, email, privateKey };
+  return { calendarId, email, privateKey: cleanPrivateKey(privateKey) };
 }
 
 export function isCalendarEnabled() {
@@ -60,7 +79,9 @@ async function getAccessToken() {
     return cachedToken.value;
   }
 
-  const key = await jose.importPKCS8(settings.privateKey, "RS256");
+  const key = await jose.importPKCS8(settings.privateKey, "RS256").catch(() => {
+    throw new Error("GOOGLE_PRIVATE_KEY is not a valid key. Copy private_key again from the service account's JSON file.");
+  });
   const assertion = await new jose.SignJWT({ scope: SCOPE })
     .setProtectedHeader({ alg: "RS256", typ: "JWT" })
     .setIssuer(settings.email)
@@ -107,8 +128,15 @@ async function googleRequest(method: string, path: string, body?: unknown) {
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    // what staff can do about the usual setup mistakes
+    const hint =
+      response.status == 403
+        ? ` - share the calendar with ${config()!.email} and allow "Make changes to events"`
+        : response.status == 404
+          ? ` - check GOOGLE_CALENDAR_ID, and that the calendar is shared with ${config()!.email}`
+          : "";
     const error = new Error(
-      `Google Calendar error ${response.status}: ${data.error?.message ?? "unknown"}`,
+      `Google Calendar error ${response.status}: ${data.error?.message ?? "unknown"}${hint}`,
     );
     (error as Error & { status?: number }).status = response.status;
     throw error;

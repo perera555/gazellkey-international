@@ -15,7 +15,7 @@ import {
   syncAppointmentCalendar,
 } from "@/lib/appointments";
 import { isRecordOwner } from "@/lib/access";
-import { isCalendarEnabled } from "@/lib/googleCalendar";
+import { isCalendarEnabled, missingCalendarSettings } from "@/lib/googleCalendar";
 import { notifyCustomer } from "@/lib/notifications";
 import { adminUrl, customerContact, emailOffice } from "@/lib/officeAlerts";
 import { assertAssignableStaff } from "@/lib/staff";
@@ -81,6 +81,7 @@ export async function GET(request: NextRequest, { params }: IdContext) {
         data: {
           ...appointment,
           calendarEnabled: isCalendarEnabled(),
+          calendarMissing: missingCalendarSettings(),
           googleCalendarUrl: googleCalendarAddUrl(appointment),
         },
       });
@@ -293,6 +294,7 @@ export async function PUT(request: NextRequest, { params }: IdContext) {
       data: {
         ...appointment,
         calendarEnabled: isCalendarEnabled(),
+        calendarMissing: missingCalendarSettings(),
         googleCalendarUrl: googleCalendarAddUrl(appointment),
       },
     });

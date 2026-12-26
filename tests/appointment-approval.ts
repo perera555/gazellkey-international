@@ -24,7 +24,9 @@ process.env.OFFICE_ALERT_PHONE = "";
 process.env.SMS_ENABLED = "false";
 process.env.GOOGLE_CALENDAR_ID = "test-calendar";
 process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "robot@test.local";
-process.env.GOOGLE_PRIVATE_KEY = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }) as string;
+const PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }) as string;
+// pasted without its BEGIN/END lines, as happened on the live site
+process.env.GOOGLE_PRIVATE_KEY = PEM.replace(/-----[A-Z ]+-----/g, "").trim();
 
 // ── pretend Resend and Google ──
 type Mail = { to: string; subject: string; text: string };

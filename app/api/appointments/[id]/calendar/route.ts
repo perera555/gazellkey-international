@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { NextRequest, NextResponse } from "next/server";
 import { PRIVILEGES } from "@/lib/privileges";
 import { syncAppointmentCalendar } from "@/lib/appointments";
-import { isCalendarEnabled } from "@/lib/googleCalendar";
+import { isCalendarEnabled, missingCalendarSettings } from "@/lib/googleCalendar";
 import { canAccessDivision, requirePrivilege } from "@/utils/authentication";
 import { ApiError, handleError, notFound } from "@/utils/handleError";
 import { IdContext } from "@/utils/params";
@@ -20,7 +20,7 @@ export async function POST(request: NextRequest, { params }: IdContext) {
     if (!isCalendarEnabled()) {
       throw new ApiError(
         400,
-        "Google Calendar is not set up. Add the GOOGLE_* settings to the backend .env file.",
+        `Google Calendar is not set up. Missing in the API project: ${missingCalendarSettings().join(", ")}.`,
       );
     }
 
